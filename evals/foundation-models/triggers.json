@@ -1,0 +1,22 @@
+[
+  { "query": "Implement LanguageModelSession with @Generable itinerary output for our iOS 26 travel app using Foundation Models.", "should_trigger": true },
+  { "query": "How do I check SystemLanguageModel availability and show a fallback when Apple Intelligence is not ready?", "should_trigger": true },
+  { "query": "Add a Foundation Models Tool so the on-device model can query our local points-of-interest database.", "should_trigger": true },
+  { "query": "Stream PartiallyGenerated results from streamResponse into a SwiftUI list for guided generation.", "should_trigger": true },
+  { "query": "Write concise prompts and few-shot examples for the smaller on-device Apple foundation model.", "should_trigger": true },
+  { "query": "Use Dynamic Profiles on iOS 27 to swap tools and instructions mid-session in Foundation Models.", "should_trigger": true },
+  { "query": "Create an App Intents Skills.skillsbundle SKILL.md so Siri can orchestrate our trip-planning intents.", "should_trigger": true },
+  { "query": "Run fm respond on macOS 27 to prototype a Foundation Models prompt before wiring LanguageModelSession.", "should_trigger": true },
+  { "query": "Evaluate our tool-calling prompts with the Evaluations framework / ToolCallEvaluator before shipping.", "should_trigger": true },
+  { "query": "Private Cloud Compute LanguageModel with the entitlement—when should we leave the on-device SystemLanguageModel?", "should_trigger": true },
+  { "query": "Use FileManager and URLSession from the Foundation framework to download and cache JSON config files.", "should_trigger": false },
+  { "query": "Integrate the OpenAI Swift SDK and call chat.completions with our server API key.", "should_trigger": false },
+  { "query": "Fix this Swift 6 Sendable error on an actor-isolated view model—no generative AI involved.", "should_trigger": false },
+  { "query": "Allow-list this MCP server and require HITL before the coding agent can run shell with production keys.", "should_trigger": false },
+  { "query": "Review this settings UI for craft—nested cards, equal-weight CTAs, and generic purple gradients.", "should_trigger": false },
+  { "query": "Apply HIG layout spacing and safe-area guidance to our tab bar and navigation split view.", "should_trigger": false },
+  { "query": "Train a Core ML image classifier and convert the model with coremltools for on-device inference.", "should_trigger": false },
+  { "query": "Write a Kotlin Room DAO and ViewModel for our Android notes app.", "should_trigger": false },
+  { "query": "Configure .cursorignore so Agent chat does not index .env files.", "should_trigger": false },
+  { "query": "Explain transformer attention and KV-cache sizing for GPU model serving capacity planning.", "should_trigger": false }
+]

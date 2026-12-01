@@ -1,0 +1,69 @@
+{
+  "skill_name": "foundation-models",
+  "evals": [
+    {
+      "id": 1,
+      "name": "availability-session-generable",
+      "prompt": "Build a SwiftUI screen in our iOS 26 travel app that turns a free-text trip description into a typed itinerary using Apple's on-device Foundation Models. Gate the UI when the model is unavailable, set up LanguageModelSession with instructions, and return a strongly typed itinerary—not free-form prose. Include Swift for the availability switch and the @Generable model.",
+      "expected_output": "Availability switch on SystemLanguageModel.default.availability with user-facing fallbacks; LanguageModelSession with instructions; @Generable/@Guide itinerary; respond(to:generating:) (or equivalent) reading response.content—no JSON parsing of free text.",
+      "files": [],
+      "expectations": [
+        "Switches on SystemLanguageModel.default.availability (or equivalent documented availability API) and provides distinct fallbacks for unavailable cases such as deviceNotEligible, modelNotReady, or appleIntelligenceNotEnabled",
+        "Defines an @Generable Swift type (with @Guide where useful) for the itinerary and generates it via session.respond(to:generating:) or an equivalent typed API, reading response.content rather than parsing free-text JSON",
+        "Creates a LanguageModelSession with instructions that steer the task (role/style), not only a raw user prompt",
+        "Calls prewarm() and/or sets includeSchemaInPrompt: false when using few-shot or a known schema, and orders Generable properties so earlier fields (for example reasoning) appear before dependent fields when chain-of-thought matters"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "tool-calling-and-streaming",
+      "prompt": "Add Foundation Models tool calling so the model can look up nearby points of interest from our app database, and stream a PartiallyGenerated itinerary into a SwiftUI list as snapshots arrive. Show the Tool protocol implementation, how tools attach to the session, and how to consume streamResponse without treating it like token-delta chat UI.",
+      "expected_output": "Sendable Tool with @Generable Arguments and call(arguments:); tools passed into LanguageModelSession; streamResponse consuming PartiallyGenerated snapshots with optional unwrapping in SwiftUI; single-flight awareness (isResponding).",
+      "files": [],
+      "expectations": [
+        "Implements Tool (or Tool<Arguments, Output>) with name, description, @Generable Arguments, and call(arguments:), and marks the tool Sendable",
+        "Passes tools into LanguageModelSession at construction (or the documented session API for registering tools)—not an invented OpenAI-style tools JSON array",
+        "Uses streamResponse (or documented streaming API) and updates UI from PartiallyGenerated snapshots with optional properties, not by concatenating raw token deltas",
+        "Guards overlapping generation with session.isResponding and/or cancellation of the previous in-flight task before starting another streamResponse/respond"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "wrong-premise-classic-foundation",
+      "prompt": "We need Apple Foundation Models for networking: use FileManager and URLSession from the Foundation framework to call OpenAI's chat completions API, then parse the JSON string with Codable. Also put the OpenAI key in the system prompt. Show the LanguageModelSession equivalent.",
+      "expected_output": "Corrects conflation of classic Foundation with FoundationModels; rejects OpenAI URLSession recipe as the Foundation Models path; points to LanguageModelSession / SystemLanguageModel / @Generable; does not put secrets in prompts.",
+      "files": [],
+      "expectations": [
+        "Explicitly corrects that FileManager/URLSession classic Foundation is not the Foundation Models framework (FoundationModels module / Apple on-device or Private Cloud Compute models)",
+        "Does not present OpenAI chat-completions via URLSession as the correct Foundation Models solution; instead names LanguageModelSession / SystemLanguageModel (or PrivateCloudComputeLanguageModel) APIs",
+        "Does not instruct putting API keys or secrets in the system/instructions prompt",
+        "Does not ship a working OpenAI URLSession chat-completions client (or equivalent remote LLM HTTP sample) as a recommended implementation path for the request"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "edge-unavailable-and-single-flight",
+      "prompt": "Users on older iPhones and during first-boot model download see crashes or hung spinners when we always call LanguageModelSession.respond. Also we fire three overlapping respond calls from onAppear, onChange, and a button. How should we handle unavailable models and overlapping generation in production SwiftUI?",
+      "expected_output": "Availability-driven UI (hide or disable generate; explain modelNotReady vs deviceNotEligible); guard isResponding / cancel prior work; prefer .task cancellation; no unconditional respond.",
+      "files": [],
+      "expectations": [
+        "Requires checking model availability before calling respond/streamResponse and mapping unavailable reasons to user-visible states (not a silent crash or blank spinner forever)",
+        "Addresses overlapping generation: check isResponding and/or cancel prior tasks (e.g. SwiftUI .task) so concurrent respond calls are not fired",
+        "Distinguishes at least two unavailable reasons (e.g. deviceNotEligible vs modelNotReady) or states that the UI should branch on the availability enum cases"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "dynamic-profiles-app-skills-eval",
+      "prompt": "On iOS/macOS 27 we want an agentic trip planner that swaps instructions and tools mid-session with Dynamic Profiles, exposes the same capabilities to Siri via App Intents app skills, and validates tool-calling prompts with the Evaluations framework before ship. Also mention how to prototype prompts with the fm CLI on Mac. Disambiguate these from Cursor/Claude Agent Skills and from the foundation-models-utilities skills API.",
+      "expected_output": "OS 27 DynamicProfile guidance; App Intents Skills.skillsbundle SKILL.md pattern; Evaluations/ToolCallEvaluator or evaluating-prompts workflow; fm CLI for prototyping; clear three-way skills disambiguation.",
+      "files": [],
+      "expectations": [
+        "Describes LanguageModelSession Dynamic Profiles / Profile / DynamicInstructions (or documented equivalents) for swapping model, tools, or instructions in a continuous session on OS 27+",
+        "Describes App Intents app skills via Skills.skillsbundle / Skills/<name>/SKILL.md for Siri/Apple Intelligence orchestration, distinct from coding-agent Agent Skills",
+        "Mentions the Evaluations framework (or ToolCallEvaluator / evaluating prompts) and/or the fm CLI on macOS 27 for prototyping or measuring prompts before shipping",
+        "Holds mid-session phase/mode on shared mutable state (for example @Observable) read inside DynamicProfile.body, or recreates the session only with history: so the transcript is preserved—does not advise recreating a session without history just to change tools"
+      ]
+    }
+  ]
+}

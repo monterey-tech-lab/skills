@@ -95,6 +95,21 @@ Researches a website, business, or software product—mapping features, verifyin
 
 Not for UI craft-only polish (use `craft-and-taste`), AppSec audits (use `security`), or MCP/agent setup (use `mcp` / `ai-security`).
 
+### foundation-models
+
+Implements Apple on-device and Private Cloud Compute generative features in Swift with the Foundation Models framework. Contains 17 rules across 9 categories covering sessions, prompting, `@Generable`, tools, streaming, product recipes, Dynamic Profiles, App Intents app skills, Evaluations, and the `fm` CLI.
+
+**Use when:**
+
+- Building or reviewing `FoundationModels` / `LanguageModelSession` / `SystemLanguageModel` code
+- Gating UI on model availability and fallbacks
+- Defining `@Generable` / `@Guide` types or Foundation Models `Tool` calling
+- Streaming `PartiallyGenerated` results into SwiftUI
+- Using Dynamic Profiles, App Intents `Skills.skillsbundle`, Evaluations, or the `fm` CLI
+- Correcting conflation with classic Foundation or OpenAI-style HTTP clients
+
+**Not for:** classic Foundation `FileManager`/`URLSession`, OpenAI/Anthropic SDKs, general Swift 6 (use `swift`), or coding-agent MCP hygiene (use `ai-security` / `mcp`).
+
 ## Installation
 
 Requires Node.js 22.20 or later for the `skills` CLI. Run from your project:
