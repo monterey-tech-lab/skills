@@ -145,7 +145,32 @@ Recorded from `evals/foundation-models/runs/2026-11-29-baseline/` (no skill). Ba
 
 ---
 
-## 8. Sources
+## 8. Feedback verification (2026-03-02)
+
+External review type-checked Correct examples against the macOS 27 SDK. Claims verified against Apple primary docs (accessed 2026-03-02). Checked against macOS 27 / FoundationModels docs surface (SDK build not re-probed in CI on this date).
+
+| Claim | Verdict | Primary evidence |
+|---|---|---|
+| `streamResponse` loop must assign `partial.content`, not `partial` | **CONFIRM** | [code-along-205](https://developer.apple.com/events/resources/code-along-205/): `self.itinerary = partialResponse.content`. Stream yields snapshots whose `.content` is `Content.PartiallyGenerated`. |
+| `session-single-flight` Correct contradicts cancel prose | **CONFIRM** | Concurrent requests error; `isResponding` gates. Early `guard !isResponding` before `cancel()` prevents cancel-and-replace. Pick one policy. |
+| PCC Correct must call availability + `quotaUsage.isLimitReached` | **CONFIRM** | [Detecting available…](https://developer.apple.com/documentation/foundationmodels/detecting-available-apple-foundation-models): PCC availability cases + `if pccModel.quotaUsage.isLimitReached`; entitlement still required (first prompt can fatal). |
+| Soften default `includeSchemaInPrompt: false` | **CONFIRM** | Code-along disables schema-in-prompt when few-shot already shows the shape—not for every “stable schema”. |
+| Missing errors rule (`LanguageModelError` / deprecated `GenerationError`) | **CONFIRM gap** | [LanguageModelError](https://developer.apple.com/documentation/foundationmodels/languagemodelerror) (iOS/macOS 27+). Apple snippet falls back to `LanguageModelSession.GenerationError` on OS 26. |
+| Missing context rule (`tokenCount`, condense, `transcriptErrorHandlingPolicy`) | **CONFIRM gap** | [Managing the context window](https://developer.apple.com/documentation/foundationmodels/managing-the-context-window); [TN3193](https://developer.apple.com/documentation/Technotes/tn3193-managing-the-on-device-foundation-model-s-context-window). `tokenCount(for:)` on `SystemLanguageModel` is 26.4+. |
+| Stuck `modelNotReady`: disk / power / Siri language | **PARTIAL** | Docs: `.modelNotReady` ≈ download/system work → retry. Storage/settings mainly under eligibility. Siri language affects Apple Intelligence availability/locale—not a distinct `modelNotReady` case. Do not invent power APIs. |
+| Image `Attachment` + vision capability | **CONFIRM gap** | [WWDC26/241](https://developer.apple.com/videos/play/wwdc2026/241/); [framework marketing](https://developer.apple.com/foundation-models-framework/). OS 27+. |
+| `GenerationOptions.samplingMode` rename | **CONFIRM gap** | OS 27: `samplingMode:` (26 uses `sampling:`). Also `temperature`, `maximumResponseTokens`. |
+| Content tagging; custom adapters obsolete on OS 27 | **CONFIRM** | `SystemLanguageModel(useCase: .contentTagging)`. [Adapter toolkit](https://developer.apple.com/apple-intelligence/foundation-models-adapter/): 26.0.0 last release; not compatible with OS 27+. |
+| Custom providers via `LanguageModel` protocol | **CONFIRM gap** | WWDC26/241 + marketing: local/server models conform to `LanguageModel`. |
+| `sudo fm license` required first | **REJECT** | [WWDC26/334](https://developer.apple.com/videos/play/wwdc2026/334/): Terminal → `fm respond` / `fm chat`; no license step in primary docs. |
+| Evaluations live in a test target + Swift sample | **PARTIAL / adopt** | Engineering guidance; cite [Evaluating prompts…](https://developer.apple.com/documentation/foundationmodels/evaluating-prompts-to-measure-performance-and-improve-model-responses); look up current Evaluations symbols. |
+| Undefined `session` / `database` in Correct blocks | **CONFIRM** | Make examples self-contained; add FoundationModels compile package. |
+
+**Remediation decision:** fix compile/logic bugs first; add rules for errors, context, multimodal Attachment, GenerationOptions, content tagging/adapters, LanguageModel protocol; expand availability copy carefully; do **not** document `sudo fm license`.
+
+---
+
+## 9. Sources
 
 ### Official
 - [Foundation Models](https://developer.apple.com/documentation/foundationmodels)
@@ -155,6 +180,10 @@ Recorded from `evals/foundation-models/runs/2026-11-29-baseline/` (no skill). Ba
 - [Generating Swift data structures…](https://developer.apple.com/documentation/foundationmodels/generating-swift-data-structures-with-guided-generation)
 - [Generable](https://developer.apple.com/documentation/foundationmodels/generable)
 - [LanguageModelSession](https://developer.apple.com/documentation/foundationmodels/languagemodelsession)
+- [LanguageModelError](https://developer.apple.com/documentation/foundationmodels/languagemodelerror)
+- [Managing the context window](https://developer.apple.com/documentation/foundationmodels/managing-the-context-window)
+- [TN3193 Managing the on-device foundation model’s context window](https://developer.apple.com/documentation/Technotes/tn3193-managing-the-on-device-foundation-model-s-context-window)
+- [tokenCount(for:)](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel/tokencount(for:))
 - [Tool](https://developer.apple.com/documentation/foundationmodels/tool)
 - [Expanding generation with tool calling](https://developer.apple.com/documentation/foundationmodels/expanding-generation-with-tool-calling)
 - [Composing dynamic sessions…](https://developer.apple.com/documentation/foundationmodels/composing-dynamic-sessions-with-instructions-and-profiles)
@@ -165,6 +194,7 @@ Recorded from `evals/foundation-models/runs/2026-11-29-baseline/` (no skill). Ba
 - [Orchestrating complex actions with app skills](https://developer.apple.com/documentation/appintents/orchestrating-complex-actions-with-app-skills)
 - [App Intents](https://developer.apple.com/documentation/appintents)
 - [Acceptable use](https://developer.apple.com/support/terms/acceptable-use-requirements-for-the-foundation-models-framework/)
+- [Foundation Models adapter training](https://developer.apple.com/apple-intelligence/foundation-models-adapter/)
 - [code-along-205](https://developer.apple.com/events/resources/code-along-205/)
 - [apple/foundation-models-utilities](https://github.com/apple/foundation-models-utilities)
 

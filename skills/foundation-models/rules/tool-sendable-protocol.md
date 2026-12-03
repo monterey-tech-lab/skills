@@ -2,7 +2,7 @@
 title: Implement Tool as Sendable with Generable Arguments
 impact: CRITICAL
 impactDescription: enables correct tool calling with typed arguments
-tags: tool, Sendable, Generable, call
+tags: tool, Sendable, Generable, call, iOS26
 ---
 
 ## Implement Tool as Sendable with Generable Arguments
@@ -60,6 +60,13 @@ struct POI: Sendable {
     var name: String
 }
 
+struct InMemoryPOIDatabase: POIDatabase {
+    func nearby(category: String) async throws -> [POI] {
+        [POI(name: "Sample \(category)")]
+    }
+}
+
+let database = InMemoryPOIDatabase()
 let tool = FindPOITool(database: database)
 let session = LanguageModelSession(
     tools: [tool],

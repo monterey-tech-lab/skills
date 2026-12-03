@@ -97,7 +97,7 @@ Not for UI craft-only polish (use `craft-and-taste`), AppSec audits (use `securi
 
 ### foundation-models
 
-Implements Apple on-device and Private Cloud Compute generative features in Swift with the Foundation Models framework. Contains 17 rules across 9 categories covering sessions, prompting, `@Generable`, tools, streaming, product recipes, Dynamic Profiles, App Intents app skills, Evaluations, and the `fm` CLI.
+Implements Apple on-device and Private Cloud Compute generative features in Swift with the Foundation Models framework. Contains 23 rules across 9 categories covering sessions, prompting, `@Generable`, tools, streaming, product recipes, Dynamic Profiles, App Intents app skills, Evaluations, and the `fm` CLI.
 
 **Use when:**
 

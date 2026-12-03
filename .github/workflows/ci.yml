@@ -39,3 +39,20 @@ jobs:
             -scheme SwiftSkillValidation-Package \
             -destination 'generic/platform=iOS Simulator' \
             -skipPackagePluginValidation
+
+  foundation-models:
+    name: Compile foundation-models examples
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: validation/FoundationModelsSkillValidation
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: Build (macOS)
+        run: swift build
+      - name: Test (macOS)
+        run: swift test

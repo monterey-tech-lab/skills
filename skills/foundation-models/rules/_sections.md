@@ -8,12 +8,12 @@ The section ID (in parentheses) is the filename prefix used to group rules.
 ## 1. Availability and Session Setup (session)
 
 **Impact:** CRITICAL  
-**Description:** Gate on model availability, keep one in-flight generation, separate instructions from prompts, and treat Private Cloud Compute entitlements as hard requirements.
+**Description:** Gate on model availability, keep one in-flight generation, separate instructions from prompts, handle typed generation errors, and treat Private Cloud Compute entitlements as hard requirements.
 
 ## 2. Prompting On-Device Models (prompt)
 
 **Impact:** HIGH  
-**Description:** Write short, single-task prompts sized for smaller on-device models; put role and constraints in instructions.
+**Description:** Write short, single-task prompts sized for smaller on-device models; put role and constraints in instructions; manage context with tokenCount and transcript condensation.
 
 ## 3. Guided Generation (generable)
 
@@ -28,17 +28,17 @@ The section ID (in parentheses) is the filename prefix used to group rules.
 ## 5. Streaming and UI (stream)
 
 **Impact:** CRITICAL  
-**Description:** Consume `streamResponse` as `PartiallyGenerated` snapshots in SwiftUI, not token-delta chat UI.
+**Description:** Consume `streamResponse` as `PartiallyGenerated` snapshots in SwiftUI, not token-delta chat UI; attach images only when vision is available.
 
 ## 6. Real Product Recipes (recipe)
 
 **Impact:** HIGH  
-**Description:** Match tasks to on-device strengths (summarize, extract, classify, structured content) and follow the availability → Generable → stream → tool pattern.
+**Description:** Match tasks to on-device strengths (summarize, extract, classify, structured content, content tagging) and follow the availability → Generable → stream → tool pattern; avoid obsolete adapters on OS 27+.
 
 ## 7. Dynamic Profiles and Skills API (dynamic)
 
 **Impact:** HIGH  
-**Description:** Swap instructions and tools mid-session with Dynamic Profiles on OS 27+; disambiguate App Intents skills, coding Agent Skills, and utilities skills APIs.
+**Description:** Swap instructions and tools mid-session with Dynamic Profiles on OS 27+; disambiguate App Intents skills, coding Agent Skills, and utilities skills APIs; use the LanguageModel protocol for custom providers.
 
 ## 8. App Intents System Skills (intent)
 

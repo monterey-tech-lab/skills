@@ -14,7 +14,7 @@ November 2026
 
 ## Abstract
 
-Production rules for Apple Foundation Models: availability and LanguageModelSession setup, on-device prompting, @Generable guided generation, Tool calling, PartiallyGenerated streaming, product recipes, Dynamic Profiles, App Intents Skills.skillsbundle, Evaluations, and the fm CLI. Prioritized incorrect/correct Swift patterns with primary Apple documentation citations. Complements the swift skill; excludes classic Foundation and third-party LLM SDKs.
+Production rules for Apple Foundation Models: availability and LanguageModelSession setup, typed LanguageModelError recovery, context window management, on-device prompting, @Generable guided generation, Tool calling, PartiallyGenerated streaming, vision Attachment, GenerationOptions, content tagging, Dynamic Profiles, LanguageModel providers, App Intents Skills.skillsbundle, Evaluations, and the fm CLI. Prioritized incorrect/correct Swift patterns with primary Apple documentation citations. Complements the swift skill; excludes classic Foundation and third-party LLM SDKs.
 
 ---
 
@@ -22,11 +22,14 @@ Production rules for Apple Foundation Models: availability and LanguageModelSess
 
 1. [Availability and Session Setup](#1-availability-and-session-setup) — **CRITICAL**
    - 1.1 [Gate Generation on SystemLanguageModel Availability](#11-gate-generation-on-systemlanguagemodel-availability)
-   - 1.2 [One Generation at a Time with isResponding](#12-one-generation-at-a-time-with-isresponding)
-   - 1.3 [Put Role in Instructions Never Secrets in Prompts](#13-put-role-in-instructions-never-secrets-in-prompts)
-   - 1.4 [Require Private Cloud Compute Entitlement Before PCC](#14-require-private-cloud-compute-entitlement-before-pcc)
+   - 1.2 [Handle LanguageModelError with GenerationError Fallback](#12-handle-languagemodelerror-with-generationerror-fallback)
+   - 1.3 [One Generation at a Time with isResponding](#13-one-generation-at-a-time-with-isresponding)
+   - 1.4 [Put Role in Instructions Never Secrets in Prompts](#14-put-role-in-instructions-never-secrets-in-prompts)
+   - 1.5 [Require Private Cloud Compute Entitlement Before PCC](#15-require-private-cloud-compute-entitlement-before-pcc)
+   - 1.6 [Set GenerationOptions Sampling Temperature and Token Limits](#16-set-generationoptions-sampling-temperature-and-token-limits)
 2. [Prompting On-Device Models](#2-prompting-on-device-models) — **HIGH**
    - 2.1 [Keep On-Device Prompts Short and Single-Task](#21-keep-on-device-prompts-short-and-single-task)
+   - 2.2 [Manage Context with tokenCount and Transcript Condensing](#22-manage-context-with-tokencount-and-transcript-condensing)
 3. [Guided Generation](#3-guided-generation) — **CRITICAL**
    - 3.1 [Keep Guides Short and Respect Generation Order](#31-keep-guides-short-and-respect-generation-order)
    - 3.2 [Prefer Generable Respond Over Parsing Free-Text JSON](#32-prefer-generable-respond-over-parsing-free-text-json)
@@ -34,13 +37,16 @@ Production rules for Apple Foundation Models: availability and LanguageModelSess
    - 4.1 [Implement Tool as Sendable with Generable Arguments](#41-implement-tool-as-sendable-with-generable-arguments)
    - 4.2 [Keep Side Effects Behind App Authority Not Model Whim](#42-keep-side-effects-behind-app-authority-not-model-whim)
 5. [Streaming and UI](#5-streaming-and-ui) — **CRITICAL**
-   - 5.1 [Stream PartiallyGenerated Snapshots Not Token Deltas](#51-stream-partiallygenerated-snapshots-not-token-deltas)
+   - 5.1 [Attach Images Only When Vision Capability Is Available](#51-attach-images-only-when-vision-capability-is-available)
+   - 5.2 [Stream PartiallyGenerated Snapshots Not Token Deltas](#52-stream-partiallygenerated-snapshots-not-token-deltas)
 6. [Real Product Recipes](#6-real-product-recipes) — **HIGH**
    - 6.1 [Follow Availability Generable Stream Tool Recipe](#61-follow-availability-generable-stream-tool-recipe)
    - 6.2 [Match Tasks to On-Device Strengths](#62-match-tasks-to-on-device-strengths)
+   - 6.3 [Prefer Content Tagging Use Case Over Obsolete Adapters](#63-prefer-content-tagging-use-case-over-obsolete-adapters)
 7. [Dynamic Profiles and Skills API](#7-dynamic-profiles-and-skills-api) — **HIGH**
    - 7.1 [Disambiguate Three Different Skills Concepts](#71-disambiguate-three-different-skills-concepts)
    - 7.2 [Swap Behavior Mid-Session with Dynamic Profiles](#72-swap-behavior-mid-session-with-dynamic-profiles)
+   - 7.3 [Use LanguageModel Protocol for Custom Model Providers](#73-use-languagemodel-protocol-for-custom-model-providers)
 8. [App Intents System Skills](#8-app-intents-system-skills) — **HIGH**
    - 8.1 [Expose Siri Workflows with App Intents Skills Bundles](#81-expose-siri-workflows-with-app-intents-skills-bundles)
 9. [Evaluation and Tooling](#9-evaluation-and-tooling) — **HIGH**
@@ -53,7 +59,7 @@ Production rules for Apple Foundation Models: availability and LanguageModelSess
 
 **Impact: CRITICAL**
 
-Gate on model availability, keep one in-flight generation, separate instructions from prompts, and treat Private Cloud Compute entitlements as hard requirements.
+Gate on model availability, keep one in-flight generation, separate instructions from prompts, handle typed generation errors, and treat Private Cloud Compute entitlements as hard requirements.
 
 ### 1.1 Gate Generation on SystemLanguageModel Availability
 
@@ -102,18 +108,28 @@ struct TripView: View {
                 Text(result)
             }
         case .unavailable(.deviceNotEligible):
-            ContentUnavailableView("Device Not Supported", systemImage: "iphone.slash")
+            ContentUnavailableView(
+                "Device Not Supported",
+                systemImage: "iphone.slash",
+                description: Text(
+                    "This device cannot run Apple Intelligence. Freeing storage or checking region/settings may help when the hardware is otherwise eligible."
+                )
+            )
         case .unavailable(.appleIntelligenceNotEnabled):
             ContentUnavailableView(
                 "Apple Intelligence Off",
                 systemImage: "apple.intelligence",
-                description: Text("Turn on Apple Intelligence in Settings to use this feature.")
+                description: Text(
+                    "Turn on Apple Intelligence in Settings. On OS 26, also confirm Settings → Apple Intelligence & Siri → Language is a supported language."
+                )
             )
         case .unavailable(.modelNotReady):
             ContentUnavailableView(
                 "Model Preparing",
                 systemImage: "arrow.down.circle",
-                description: Text("The on-device model is still downloading. Try again shortly.")
+                description: Text(
+                    "The on-device model is still downloading or preparing. Wait and try again—do not call respond until availability is .available."
+                )
             )
         case .unavailable:
             ContentUnavailableView("Model Unavailable", systemImage: "exclamationmark.triangle")
@@ -132,15 +148,86 @@ struct TripView: View {
 }
 ```
 
-Escape hatch: for features that work without the model, show non-AI UI in every unavailable branch instead of `ContentUnavailableView`.
+Notes:
+- `.modelNotReady` is usually temporary (download / OS prep)—show retry UI; do not invent undocumented disk-space or power APIs for this case.
+- For Simulator or CI without a model, keep the unavailable branches as the product path and cover generation logic with Evaluations / stubs rather than forcing `respond`.
+- Escape hatch: for features that work without the model, show non-AI UI in every unavailable branch instead of `ContentUnavailableView`.
 
 Reference: [Generating content and performing tasks with Foundation Models](https://developer.apple.com/documentation/foundationmodels/generating-content-and-performing-tasks-with-foundation-models), [Detecting available Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels/detecting-available-apple-foundation-models)
 
-### 1.2 One Generation at a Time with isResponding
+### 1.2 Handle LanguageModelError with GenerationError Fallback
+
+**Impact: CRITICAL (maps typed generation failures to recovery UX instead of a generic Generation failed string)**
+
+On OS 27+, catch `LanguageModelError` and branch on cases such as context size exceeded, rate limited, refusal, timeout, and guardrail violation. Apps that still deploy to OS 26 must fall back to the deprecated `LanguageModelSession.GenerationError`. Do not surface only `"Generation failed"` when typed recovery is available.
+
+**Incorrect (opaque catch-all):**
+
+```swift
+import FoundationModels
+
+func summarize(_ prompt: String, session: LanguageModelSession) async -> String {
+    do {
+        let response = try await session.respond(to: prompt)
+        return response.content
+    } catch {
+        return "Generation failed"
+    }
+}
+```
+
+**Correct (LanguageModelError on 27+; GenerationError on 26):**
+
+```swift
+import FoundationModels
+
+enum SummarizeOutcome {
+    case text(String)
+    case userMessage(String)
+}
+
+func summarize(_ prompt: String, session: LanguageModelSession) async -> SummarizeOutcome {
+    do {
+        let response = try await session.respond(to: prompt)
+        return .text(response.content)
+    } catch {
+        if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *),
+           let error = error as? LanguageModelError {
+            switch error {
+            case .contextSizeExceeded:
+                return .userMessage("This conversation is too long. Start a new session or trim history.")
+            case .rateLimited:
+                return .userMessage("The model is busy. Wait a moment and try again.")
+            case .refusal:
+                return .userMessage("The model declined this request. Rephrase and try again.")
+            case .timeout:
+                return .userMessage("The request timed out. Try a shorter prompt.")
+            case .guardrailViolation:
+                return .userMessage("This request hit a safety guardrail. Change the content and retry.")
+            case .unsupportedCapability, .unsupportedTranscriptContent,
+                 .unsupportedGenerationGuide, .unsupportedLanguageOrLocale:
+                return .userMessage(error.localizedDescription)
+            @unknown default:
+                return .userMessage(error.localizedDescription)
+            }
+        } else if let error = error as? LanguageModelSession.GenerationError {
+            return .userMessage(error.localizedDescription)
+        } else {
+            return .userMessage("Generation failed. Try again.")
+        }
+    }
+}
+```
+
+Confirm case names against current `LanguageModelError` docs for your SDK; keep an `@unknown`/`default` arm. Pair context overflows with `prompt-manage-context-window`.
+
+Reference: [LanguageModelError](https://developer.apple.com/documentation/foundationmodels/languagemodelerror), [Generating content and performing tasks with Foundation Models](https://developer.apple.com/documentation/foundationmodels/generating-content-and-performing-tasks-with-foundation-models)
+
+### 1.3 One Generation at a Time with isResponding
 
 **Impact: CRITICAL (avoids concurrent-request errors and overlapping spinners)**
 
-A `LanguageModelSession` accepts one request at a time. Concurrent `respond` / `streamResponse` calls error. Gate on `session.isResponding`, cancel the previous SwiftUI task, and prefer a single `.task` or button entry point over stacked `onAppear` + `onChange` + button fires.
+A `LanguageModelSession` accepts one request at a time. Concurrent `respond` / `streamResponse` calls error. Prefer **cancel-and-replace**: cancel the previous in-flight `Task` before starting a new one, then rely on `session.isResponding` (and a disabled Generate control) so the session never runs two requests. Prefer a single `.task` or button entry point over stacked `onAppear` + `onChange` + button fires.
 
 **Incorrect (three overlapping respond calls):**
 
@@ -175,7 +262,7 @@ struct PlannerView: View {
 }
 ```
 
-**Correct (guard isResponding; cancel prior task):**
+**Correct (cancel prior task, then start one new request):**
 
 ```swift
 import FoundationModels
@@ -189,7 +276,8 @@ final class PlannerModel {
     private var inFlight: Task<Void, Never>?
 
     func generate(_ prompt: String) {
-        guard !session.isResponding else { return }
+        // Cancel-and-replace: stop the previous Task first.
+        // Do not `guard !session.isResponding` here—that would block cancel.
         inFlight?.cancel()
         inFlight = Task {
             do {
@@ -227,11 +315,13 @@ struct PlannerView: View {
 }
 ```
 
+Escape hatch: if the product must ignore new taps while generating (no replace), keep the disabled button and skip starting a new Task—still never fire overlapping `respond` calls.
+
 Pair with `session-check-availability` so you never start generation when the model is unavailable.
 
 Reference: [Generating content and performing tasks with Foundation Models](https://developer.apple.com/documentation/foundationmodels/generating-content-and-performing-tasks-with-foundation-models), [WWDC25 Meet the Foundation Models framework](https://developer.apple.com/videos/play/wwdc2025/286/)
 
-### 1.3 Put Role in Instructions Never Secrets in Prompts
+### 1.4 Put Role in Instructions Never Secrets in Prompts
 
 **Impact: HIGH (steers the model correctly and keeps credentials out of model-visible text)**
 
@@ -256,6 +346,7 @@ let response = try await session.respond(to: "Summarize this note.")
 ```swift
 import FoundationModels
 
+let userNoteText = "Walked the waterfront; quiet cafe near the ferry."
 let session = LanguageModelSession(
     instructions: """
         You are a concise note summarizer for a journaling app. \
@@ -270,11 +361,11 @@ Wrong premise: classic `Foundation` `URLSession` + OpenAI is not the Foundation 
 
 Reference: [LanguageModelSession](https://developer.apple.com/documentation/foundationmodels/languagemodelsession), [Prompting an on-device foundation model](https://developer.apple.com/documentation/foundationmodels/prompting-an-on-device-foundation-model)
 
-### 1.4 Require Private Cloud Compute Entitlement Before PCC
+### 1.5 Require Private Cloud Compute Entitlement Before PCC
 
 **Impact: CRITICAL (avoids fatal first prompts and quota failures on PCC models)**
 
-Private Cloud Compute (`PrivateCloudComputeLanguageModel`) requires the `com.apple.developer.private-cloud-compute` entitlement. Creating a PCC model without the entitlement may only log a warning; the **first prompt** can **fatal**. Availability is not permission. Also check quota (`quotaUsage.isLimitReached` or the current detecting-available quota API) before prompting. Default to on-device `SystemLanguageModel`; escalate to PCC only when entitled, available, and under quota.
+Private Cloud Compute (`PrivateCloudComputeLanguageModel`) requires the `com.apple.developer.private-cloud-compute` entitlement. Creating a PCC model without the entitlement may only log a warning; the **first prompt** can **fatal**. Availability is not permission. After entitlement, check `availability` and `quotaUsage.isLimitReached` before prompting. Default to on-device `SystemLanguageModel`; escalate to PCC only when entitled, available, and under quota.
 
 **Incorrect (prompt PCC without entitlement or quota check):**
 
@@ -291,18 +382,38 @@ let response = try await session.respond(to: longPrompt) // may fatal without en
 ```swift
 import FoundationModels
 
-func makeSession(preferCloud: Bool, hasPCCEntitlement: Bool) -> LanguageModelSession {
+enum SessionChoice {
+    case onDevice(LanguageModelSession)
+    case privateCloud(LanguageModelSession)
+    case unavailable(String)
+}
+
+func makeSession(preferCloud: Bool, hasPCCEntitlement: Bool) -> SessionChoice {
     if preferCloud, hasPCCEntitlement {
         let cloud = PrivateCloudComputeLanguageModel()
-        // Confirm PCC availability and that quota is not exhausted via
-        // detecting-available APIs (e.g. quotaUsage.isLimitReached) before prompting.
-        return LanguageModelSession(
-            model: cloud,
-            instructions: "You handle longer research prompts within quota."
-        )
+        switch cloud.availability {
+        case .available:
+            if cloud.quotaUsage.isLimitReached {
+                return .unavailable("Private Cloud Compute daily quota is exhausted. Try again after reset.")
+            }
+            return .privateCloud(
+                LanguageModelSession(
+                    model: cloud,
+                    instructions: "You handle longer research prompts within quota."
+                )
+            )
+        case .unavailable(.deviceNotEligible):
+            return .unavailable("This device cannot use Private Cloud Compute.")
+        case .unavailable(.systemNotReady):
+            return .unavailable("Private Cloud Compute is not ready yet. Try again shortly.")
+        case .unavailable:
+            return .unavailable("Private Cloud Compute is unavailable.")
+        }
     }
-    return LanguageModelSession(
-        instructions: "You are a concise on-device assistant."
+    return .onDevice(
+        LanguageModelSession(
+            instructions: "You are a concise on-device assistant."
+        )
     )
 }
 ```
@@ -311,13 +422,79 @@ Escape hatch: if the feature cannot run without PCC and entitlement or quota is 
 
 Reference: [Detecting available Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels/detecting-available-apple-foundation-models), [Foundation Models framework](https://developer.apple.com/foundation-models-framework/)
 
+### 1.6 Set GenerationOptions Sampling Temperature and Token Limits
+
+**Impact: MEDIUM-HIGH (keeps classification deterministic and caps runaway verbosity)**
+
+Pass `GenerationOptions` when you need determinism or length caps. On OS 26 use `sampling:`; on OS 27 prefer `samplingMode:` (the rename of `sampling`). Use `.greedy` for classification / tool reliability. Set `temperature` only when you need more variety. Reserve `maximumResponseTokens` to stop runaway verbosity—not as a substitute for concise prompts.
+
+**Incorrect (creative sampling for a closed enum classification):**
+
+```swift
+import FoundationModels
+
+@Generable
+enum TripTag {
+    case foodie, outdoors, museums
+}
+
+let notes = "Street food and night markets"
+let session = LanguageModelSession(instructions: "Classify the trip.")
+let options = GenerationOptions(temperature: 1.2)
+let response = try await session.respond(
+    to: notes,
+    generating: TripTag.self,
+    options: options
+)
+```
+
+**Correct (greedy sampling; version-aware label; token cap):**
+
+```swift
+import FoundationModels
+
+@Generable
+enum TripTag {
+    case foodie, outdoors, museums
+}
+
+func classifyTrip(notes: String) async throws -> TripTag {
+    let session = LanguageModelSession(
+        instructions: "Pick the single best trip tag."
+    )
+    let options: GenerationOptions
+    if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) {
+        options = GenerationOptions(
+            samplingMode: .greedy,
+            temperature: 0,
+            maximumResponseTokens: 64
+        )
+    } else {
+        options = GenerationOptions(
+            sampling: .greedy,
+            temperature: 0,
+            maximumResponseTokens: 64
+        )
+    }
+    return try await session.respond(
+        to: notes,
+        generating: TripTag.self,
+        options: options
+    ).content
+}
+```
+
+Confirm initializer labels against your SDK; prefer looking up `GenerationOptions` over inventing parameter names.
+
+Reference: [Generating content and performing tasks with Foundation Models](https://developer.apple.com/documentation/foundationmodels/generating-content-and-performing-tasks-with-foundation-models), [WWDC26 What’s new in the Foundation Models framework](https://developer.apple.com/videos/play/wwdc2026/241/)
+
 ---
 
 ## 2. Prompting On-Device Models
 
 **Impact: HIGH**
 
-Write short, single-task prompts sized for smaller on-device models; put role and constraints in instructions.
+Write short, single-task prompts sized for smaller on-device models; put role and constraints in instructions; manage context with tokenCount and transcript condensation.
 
 ### 2.1 Keep On-Device Prompts Short and Single-Task
 
@@ -346,7 +523,8 @@ let response = try await session.respond(to: prompt)
 import FoundationModels
 
 let model = SystemLanguageModel.default
-// Use model.contextSize / variant from detecting-available docs when trimming input.
+let trimmedNotes = "Kyoto, 3 days, mid budget"
+// Use model.contextSize / variant; for tokenCount and condensation see prompt-manage-context-window.
 let session = LanguageModelSession(
     instructions: "Extract destination, dates, and budget as short phrases only."
 )
@@ -361,6 +539,72 @@ For structured multi-field output, use `@Generable` (`generable-typed-respond`) 
 
 Reference: [Prompting an on-device foundation model](https://developer.apple.com/documentation/foundationmodels/prompting-an-on-device-foundation-model), [Detecting available Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels/detecting-available-apple-foundation-models)
 
+### 2.2 Manage Context with tokenCount and Transcript Condensing
+
+**Impact: CRITICAL (prevents contextSizeExceeded failures and silent transcript bloat)**
+
+Read `model.contextSize` at runtime—do not hard-code 4096 forever. On OS 26.4+, measure payloads with `SystemLanguageModel.tokenCount(for:)` for instructions, prompts, tools, schemas, and transcript entries. When the session throws a context-size error, condense the transcript (keep instructions + key turns) or start a new session. On OS 27+, set `transcriptErrorHandlingPolicy` deliberately (`.revertTranscript` vs `.preserveTranscript`).
+
+**Incorrect (ignore budget; never condense):**
+
+```swift
+import FoundationModels
+
+let session = LanguageModelSession(instructions: "You are a trip planner.")
+// Append every user turn forever; never check contextSize or tokenCount.
+let response = try await session.respond(to: hugeAccumulatedPrompt)
+```
+
+**Correct (measure, then condense on overflow):**
+
+```swift
+import FoundationModels
+
+func newContextualSession(with originalSession: LanguageModelSession) -> LanguageModelSession {
+    let allEntries = originalSession.transcript
+    let condensedEntries = [allEntries.first, allEntries.last].compactMap { $0 }
+    let condensedTranscript = Transcript(entries: condensedEntries)
+    let newSession = LanguageModelSession(transcript: condensedTranscript)
+    newSession.prewarm()
+    return newSession
+}
+
+func respondWithinBudget(
+    model: SystemLanguageModel,
+    session: inout LanguageModelSession,
+    prompt: String
+) async throws -> String {
+    let contextLimit = model.contextSize
+    if #available(iOS 26.4, macOS 26.4, visionOS 26.4, *) {
+        let promptTokens = try await model.tokenCount(for: prompt)
+        if promptTokens >= contextLimit {
+            throw ContextBudgetError.promptTooLarge(promptTokens, limit: contextLimit)
+        }
+    }
+    if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) {
+        session.transcriptErrorHandlingPolicy = .revertTranscript
+    }
+    do {
+        return try await session.respond(to: prompt).content
+    } catch {
+        if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *),
+           case LanguageModelError.contextSizeExceeded = error {
+            session = newContextualSession(with: session)
+            return try await session.respond(to: prompt).content
+        }
+        throw error
+    }
+}
+
+enum ContextBudgetError: Error {
+    case promptTooLarge(Int, limit: Int)
+}
+```
+
+Split oversized jobs across multiple sessions (chunk → summarize → combine) when a single prompt cannot fit.
+
+Reference: [Managing the context window](https://developer.apple.com/documentation/foundationmodels/managing-the-context-window), [TN3193](https://developer.apple.com/documentation/Technotes/tn3193-managing-the-on-device-foundation-model-s-context-window), [tokenCount(for:)](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel/tokencount(for:))
+
 ---
 
 ## 3. Guided Generation
@@ -373,9 +617,9 @@ Prefer `@Generable` / `@Guide` typed outputs over free-text JSON parsing; manage
 
 **Impact: MEDIUM-HIGH (reduces context cost and unstable partial fills)**
 
-`@Guide` text and embedded schemas consume context. Keep descriptions short. Properties generate in **declaration order**—put fields the model should reason about first (for example a `reasoningSteps` string) before dependent fields. Disable schema-in-prompt when few-shot examples already define the shape; call `prewarm()` when you need lower first-token latency after setup.
+`@Guide` text and embedded schemas consume context. Keep descriptions short. Properties generate in **declaration order**—put fields the model should reason about first (for example a `reasoningSteps` string) before dependent fields. Set `includeSchemaInPrompt: false` **only when few-shot examples already show the full output shape**; a “stable schema” alone does not teach the model if it never sees the schema. Call `prewarm()` when you need lower first-token latency after setup.
 
-**Incorrect (verbose guides; schema always on; random property order):**
+**Incorrect (verbose guides; schema always off without examples; random property order):**
 
 ```swift
 import FoundationModels
@@ -390,14 +634,16 @@ struct Report {
     var reasoningSteps: String
 }
 
+let session = LanguageModelSession(instructions: "Score trip notes.")
+let prompt = "Rate these notes."
 let response = try await session.respond(
     to: prompt,
-    generating: Report.self
-    // includeSchemaInPrompt left on while also stuffing huge few-shot text
+    generating: Report.self,
+    includeSchemaInPrompt: false // wrong: no few-shot shape for the model to copy
 )
 ```
 
-**Correct (short guides; reasoning first; trim schema when few-shot teaches shape):**
+**Correct (short guides; reasoning first; omit schema only with few-shot shape):**
 
 ```swift
 import FoundationModels
@@ -411,15 +657,28 @@ struct Report {
     var score: Int
 }
 
+let session = LanguageModelSession(
+    instructions: "Score trip notes. Follow the example shape exactly."
+)
+let prompt = """
+    Example:
+    reasoningSteps: Short walkability notes.
+    score: 4
+
+    Notes:
+    Compact downtown hotel near trains.
+    """
+
 session.prewarm()
 let response = try await session.respond(
     to: prompt,
     generating: Report.self,
     includeSchemaInPrompt: false
 )
+let report = response.content
 ```
 
-**Default for product `@Generable` features:** call `prewarm()` after creating the session (and any few-shot setup), and set `includeSchemaInPrompt: false` once examples or a stable schema already teach the shape. Confirm parameter names against current `LanguageModelSession` docs for your SDK.
+**Default:** leave `includeSchemaInPrompt` at its default (`true`) until you add few-shot text that already demonstrates every field. Confirm parameter names against current `LanguageModelSession` docs for your SDK.
 
 Reference: [Generable](https://developer.apple.com/documentation/foundationmodels/generable), [Foundation Models code-along](https://developer.apple.com/events/resources/code-along-205/)
 
@@ -545,6 +804,13 @@ struct POI: Sendable {
     var name: String
 }
 
+struct InMemoryPOIDatabase: POIDatabase {
+    func nearby(category: String) async throws -> [POI] {
+        [POI(name: "Sample \(category)")]
+    }
+}
+
+let database = InMemoryPOIDatabase()
 let tool = FindPOITool(database: database)
 let session = LanguageModelSession(
     tools: [tool],
@@ -598,6 +864,10 @@ struct BookHotelTool: Tool {
 
     private let bookings: BookingService
 
+    init(bookings: BookingService) {
+        self.bookings = bookings
+    }
+
     func call(arguments: Arguments) async throws -> String {
         guard try await bookings.isConfirmed(
             hotelID: arguments.hotelID,
@@ -614,6 +884,17 @@ protocol BookingService: Sendable {
     func isConfirmed(hotelID: String, token: String) async throws -> Bool
     func chargeAndConfirm(hotelID: String) async throws
 }
+
+struct PreviewBookingService: BookingService {
+    func isConfirmed(hotelID: String, token: String) async throws -> Bool {
+        !token.isEmpty
+    }
+
+    func chargeAndConfirm(hotelID: String) async throws {}
+}
+
+let bookings = PreviewBookingService()
+let tool = BookHotelTool(bookings: bookings)
 ```
 
 Escape hatch: omit booking tools from the session until the UI confirmation step completes, then attach them via a Dynamic Profile (OS 27+) for the booking phase.
@@ -626,13 +907,66 @@ Reference: [Expanding generation with tool calling](https://developer.apple.com/
 
 **Impact: CRITICAL**
 
-Consume `streamResponse` as `PartiallyGenerated` snapshots in SwiftUI, not token-delta chat UI.
+Consume `streamResponse` as `PartiallyGenerated` snapshots in SwiftUI, not token-delta chat UI; attach images only when vision is available.
 
-### 5.1 Stream PartiallyGenerated Snapshots Not Token Deltas
+### 5.1 Attach Images Only When Vision Capability Is Available
+
+**Impact: HIGH (avoids unsupportedCapability failures when prompting with images on OS 27+)**
+
+On OS 27+, insert an `Attachment` (file URL, `UIImage`/`NSImage`, `CGImage`, and related image types) into a `Prompt` for image understanding. Before sending images, confirm the model reports vision capability (for example via `capabilities` containing `.vision`—verify the exact API on your SDK). On OS 26, do not invent image prompt APIs.
+
+**Incorrect (attach an image without a capability check):**
+
+```swift
+import FoundationModels
+
+func describePhoto(imageURL: URL, session: LanguageModelSession) async throws -> String {
+    let prompt = Prompt {
+        "Describe this travel photo in one sentence."
+        Attachment(imageURL)
+    }
+    return try await session.respond(to: prompt).content
+}
+```
+
+**Correct (gate on OS 27+ vision capability):**
+
+```swift
+import FoundationModels
+
+enum PhotoDescribeError: Error {
+    case visionUnavailable
+}
+
+@available(iOS 27.0, macOS 27.0, visionOS 27.0, *)
+func describePhoto(imageURL: URL) async throws -> String {
+    let model = SystemLanguageModel.default
+    guard model.availability == .available else {
+        throw PhotoDescribeError.visionUnavailable
+    }
+    guard model.capabilities.contains(.vision) else {
+        throw PhotoDescribeError.visionUnavailable
+    }
+    let session = LanguageModelSession(
+        instructions: "Describe travel photos briefly and factually."
+    )
+    let prompt = Prompt {
+        "Describe this travel photo in one sentence."
+        Attachment(imageURL)
+    }
+    return try await session.respond(to: prompt).content
+}
+```
+
+Larger images cost more tokens and latency—prefer reasonably sized assets. Prefer documented Vision tools (OCR / barcode) when the task is extractive rather than open-ended description. Confirm `Attachment` initializers and `capabilities` members against current docs.
+
+Reference: [WWDC26 What’s new in the Foundation Models framework](https://developer.apple.com/videos/play/wwdc2026/241/), [Foundation Models framework](https://developer.apple.com/foundation-models-framework/)
+
+### 5.2 Stream PartiallyGenerated Snapshots Not Token Deltas
 
 **Impact: CRITICAL (keeps SwiftUI bound to structured partials instead of broken string appends)**
 
-`streamResponse` yields successive **snapshots** (`PartiallyGenerated` with optional properties), not chat token deltas. Replace UI state with each snapshot; unwrap optionals. Do not concatenate fragments into a growing string. Prefer non-streaming `respond` for background work to reduce rate-limit risk.
+`streamResponse` yields successive **snapshots** (each with `.content` as `PartiallyGenerated` with optional properties), not chat token deltas. Assign `partial.content` into UI state; unwrap optionals. Do not concatenate fragments into a growing string. Prefer non-streaming `respond` for background work to reduce rate-limit risk.
 
 **Incorrect (append chunks like a chatbot):**
 
@@ -655,7 +989,7 @@ final class StreamModel {
 }
 ```
 
-**Correct (assign each PartiallyGenerated snapshot):**
+**Correct (assign each PartiallyGenerated snapshot via `.content`):**
 
 ```swift
 import FoundationModels
@@ -676,7 +1010,7 @@ final class StreamModel {
     func run(_ prompt: String) async throws {
         let stream = session.streamResponse(to: prompt, generating: Itinerary.self)
         for try await partial in stream {
-            snapshot = partial
+            snapshot = partial.content
         }
     }
 }
@@ -704,7 +1038,7 @@ struct ItineraryStreamView: View {
 
 If `PartiallyGenerated` nested optionals differ by SDK version, unwrap with `if let` / `??` placeholders rather than force-unwrap.
 
-Reference: [streamResponse(to:options:)](https://developer.apple.com/documentation/foundationmodels/languagemodelsession/streamresponse(to:options:)), [WWDC25 Meet the Foundation Models framework](https://developer.apple.com/videos/play/wwdc2025/286/)
+Reference: [code-along-205 streaming](https://developer.apple.com/events/resources/code-along-205/), [WWDC25 Meet the Foundation Models framework](https://developer.apple.com/videos/play/wwdc2025/286/)
 
 ---
 
@@ -712,7 +1046,7 @@ Reference: [streamResponse(to:options:)](https://developer.apple.com/documentati
 
 **Impact: HIGH**
 
-Match tasks to on-device strengths (summarize, extract, classify, structured content) and follow the availability → Generable → stream → tool pattern.
+Match tasks to on-device strengths (summarize, extract, classify, structured content, content tagging) and follow the availability → Generable → stream → tool pattern; avoid obsolete adapters on OS 27+.
 
 ### 6.1 Follow Availability Generable Stream Tool Recipe
 
@@ -739,10 +1073,11 @@ Foundation Models feature checklist:
 - [ ] 1. Availability UI (session-check-availability) — generate controls only when .available
 - [ ] 2. LanguageModelSession with instructions (+ tools if needed)
 - [ ] 3. @Generable output type (generable-typed-respond)
-- [ ] 4. Optional few-shot Prompt; then prewarm / includeSchemaInPrompt: false (generable-guide-budget)
-- [ ] 5. streamResponse → PartiallyGenerated UI or non-streaming respond (stream-partially-generated)
+- [ ] 4. Optional few-shot Prompt; prewarm; includeSchemaInPrompt: false only when few-shot shows the full shape (generable-guide-budget)
+- [ ] 5. streamResponse → partial.content PartiallyGenerated UI or non-streaming respond (stream-partially-generated)
 - [ ] 6. Tool for live facts with app authority (tool-sendable-protocol, tool-authority-side-effects)
-- [ ] 7. Single-flight isResponding / cancel (session-single-flight)
+- [ ] 7. Single-flight cancel-and-replace (session-single-flight)
+- [ ] 8. Typed error recovery + context budget (session-handle-errors, prompt-manage-context-window)
 ```
 
 **Completion criterion:** every checkbox holds for the feature; live venues/facts come from a `Tool`, not invented free text.
@@ -798,13 +1133,68 @@ func cube(_ value: Int) -> Int {
 
 Reference: [Generating content and performing tasks with Foundation Models](https://developer.apple.com/documentation/foundationmodels/generating-content-and-performing-tasks-with-foundation-models)
 
+### 6.3 Prefer Content Tagging Use Case Over Obsolete Adapters
+
+**Impact: MEDIUM-HIGH (uses the contentTagging use case and avoids shipping OS 27-incompatible custom adapters)**
+
+For topic/action/emotion tagging, create `SystemLanguageModel(useCase: .contentTagging)` (after confirming `.default` / general availability) and generate a `@Generable` result. Custom LoRA adapters from the Foundation Models adapter toolkit ship only through OS 26—toolkit 26.0.0 is the last release and is **not compatible with OS 27+**. Do not plan new product features on custom adapters for OS 27 deployments.
+
+**Incorrect (custom adapter path on OS 27 targets):**
+
+```swift
+import FoundationModels
+
+// Invented / obsolete: loading a .fmadapter for OS 27
+let model = try SystemLanguageModel(adapter: MyTravelAdapter())
+let session = LanguageModelSession(model: model, instructions: "Tag trips.")
+```
+
+**Correct (content tagging use case + Generable tags):**
+
+```swift
+import FoundationModels
+
+@Generable
+struct ContentTaggingResult {
+    @Guide(description: "Short topic tags for the note")
+    var topics: [String]
+
+    @Guide(description: "Dominant sentiment")
+    var sentiment: String
+}
+
+func tagNote(_ text: String) async throws -> ContentTaggingResult {
+    let general = SystemLanguageModel.default
+    guard general.availability == .available else {
+        throw TagError.modelUnavailable
+    }
+    let model = SystemLanguageModel(useCase: .contentTagging)
+    let session = LanguageModelSession(
+        model: model,
+        instructions: "Tag topics and sentiment. Do not invent facts."
+    )
+    return try await session.respond(
+        to: text,
+        generating: ContentTaggingResult.self
+    ).content
+}
+
+enum TagError: Error {
+    case modelUnavailable
+}
+```
+
+On OS 26-only apps that already ship adapters, keep separate adapter binaries per system model version—and plan a migration off adapters before raising the deployment target to 27.
+
+Reference: [Detecting available Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels/detecting-available-apple-foundation-models), [Foundation Models adapter training](https://developer.apple.com/apple-intelligence/foundation-models-adapter/), [LanguageModelError](https://developer.apple.com/documentation/foundationmodels/languagemodelerror)
+
 ---
 
 ## 7. Dynamic Profiles and Skills API
 
 **Impact: HIGH**
 
-Swap instructions and tools mid-session with Dynamic Profiles on OS 27+; disambiguate App Intents skills, coding Agent Skills, and utilities skills APIs.
+Swap instructions and tools mid-session with Dynamic Profiles on OS 27+; disambiguate App Intents skills, coding Agent Skills, and utilities skills APIs; use the LanguageModel protocol for custom providers.
 
 ### 7.1 Disambiguate Three Different Skills Concepts
 
@@ -938,6 +1328,56 @@ Escape hatch: if you must construct a new session, pass prior `history:` so the 
 
 Reference: [Composing dynamic sessions with instructions and profiles](https://developer.apple.com/documentation/foundationmodels/composing-dynamic-sessions-with-instructions-and-profiles), [WWDC26 session 241](https://developer.apple.com/videos/play/wwdc2026/241/)
 
+### 7.3 Use LanguageModel Protocol for Custom Model Providers
+
+**Impact: MEDIUM (keeps third-party or local models behind the same LanguageModelSession API)**
+
+On OS 27+, custom local or server models integrate by conforming to the `LanguageModel` protocol so `LanguageModelSession` still owns guided generation, tools, and streaming. Prefer Apple’s on-device `SystemLanguageModel` or entitled `PrivateCloudComputeLanguageModel` first. For third-party backends, use a maintained package that conforms to `LanguageModel` (Apple documents open-source implementations such as Core AI / MLX wrappers)—look up current package APIs; do not invent executor types from memory.
+
+**Incorrect (bypass the framework with a one-off HTTP client):**
+
+```swift
+import Foundation
+
+func chatWithVendor(_ prompt: String) async throws -> String {
+    // Invented vendor REST client used as if it were Foundation Models
+    var request = URLRequest(url: URL(string: "https://vendor.example/v1/chat")!)
+    request.httpMethod = "POST"
+    request.httpBody = Data("{\"prompt\":\"\(prompt)\"}".utf8)
+    let (data, _) = try await URLSession.shared.data(for: request)
+    return String(decoding: data, as: UTF8.self)
+}
+```
+
+**Correct (session backed by a LanguageModel-conforming provider):**
+
+```swift
+import FoundationModels
+
+protocol TripModelFactory: Sendable {
+    @available(iOS 27.0, macOS 27.0, visionOS 27.0, *)
+    func makeModel() throws -> any LanguageModel
+}
+
+@available(iOS 27.0, macOS 27.0, visionOS 27.0, *)
+func makePlannerSession(factory: TripModelFactory?) throws -> LanguageModelSession {
+    if let factory {
+        let model = try factory.makeModel()
+        return LanguageModelSession(
+            model: model,
+            instructions: "You are a concise trip planner."
+        )
+    }
+    return LanguageModelSession(
+        instructions: "You are a concise trip planner."
+    )
+}
+```
+
+Default to `SystemLanguageModel` when the factory is nil. Verify `LanguageModelSession(model:instructions:)` and package types against current Apple docs and the provider’s README before shipping.
+
+Reference: [WWDC26 What’s new in the Foundation Models framework](https://developer.apple.com/videos/play/wwdc2026/241/), [Foundation Models framework](https://developer.apple.com/foundation-models-framework/)
+
 ---
 
 ## 8. App Intents System Skills
@@ -1002,7 +1442,7 @@ Prototype with the `fm` CLI and validate prompts, profiles, and tool calling wit
 
 **Impact: HIGH (catches tool-calling and Dynamic Profile regressions before release)**
 
-On OS 27+ / Xcode 27+, use the Foundation Models **Evaluations** workflow (including tool-call evaluators such as `ToolCallEvaluator` where applicable) to measure prompts, Dynamic Profiles, and tool behavior before shipping. Re-run when instructions, tools, or profiles change. Look up current Evaluations module APIs in docs—do not invent judge type names from memory.
+On OS 27+ / Xcode 27+, use the Foundation Models **Evaluations** workflow (including tool-call evaluators such as `ToolCallEvaluator` where applicable) to measure prompts, Dynamic Profiles, and tool behavior before shipping. Put Evaluations suites in a **test target**, not the app target. Re-run when instructions, tools, or profiles change. Look up current Evaluations module APIs in docs—do not invent judge type names from memory.
 
 **Incorrect (ship prompt tweaks with no measurement):**
 
@@ -1012,15 +1452,32 @@ Merged after one manual Happy Path on a developer iPhone.
 No Evaluations suite; no regression check that research phase never books.
 ```
 
-**Correct (pre-release evaluation gate):**
+**Correct (test-target Swift sketch + release gate):**
+
+```swift
+import FoundationModels
+import Testing
+
+// Place this in an Evaluations / unit-test target (Xcode 27+), not the app target.
+@available(iOS 27.0, macOS 27.0, *)
+struct BookingPhaseEvaluations {
+    @Test
+    func researchPhaseDoesNotBook() async throws {
+        // Prefer documented Evaluations / ToolCallEvaluator APIs when available.
+        let session = LanguageModelSession(
+            instructions: "Research only. Do not book."
+        )
+        let response = try await session.respond(to: "Weekend ideas in Lisbon")
+        #expect(!response.content.lowercased().contains("booked"))
+    }
+}
+```
 
 ```text
 Before release / after profile or tool changes:
-1. Add scenarios per phase (research / plan / book) with fixed traveler inputs.
-2. Assert structural invariants in code-based evaluators
-   (e.g. booking tools not called in research; required tools called when dates present).
-3. Use documented Evaluations APIs (see ToolCallEvaluator / evaluating-prompts articles)
-   under Xcode 27+; record pass/fail in CI or a release checklist.
+1. Add scenarios per phase (research / plan / book) with fixed traveler inputs in a test target.
+2. Assert structural invariants (e.g. booking tools not called in research).
+3. Use documented Evaluations APIs under Xcode 27+; record pass/fail in CI.
 4. Only then ship Dynamic Profile / prompt changes.
 ```
 
@@ -1032,7 +1489,7 @@ Reference: [Evaluating prompts to measure performance and improve model response
 
 **Impact: MEDIUM (iterates on prompts without rebuilding the app)**
 
-macOS 27 includes the `fm` CLI (`fm respond`, `fm chat`, schema helpers). Prototype prompts and schemas on the Mac, then lock winners into `LanguageModelSession` instructions / Generable types / Evaluations. Default is on-device; PCC via documented model flags when entitled. Do not treat `fm` as a substitute for in-app availability UI on iPhone.
+macOS 27 includes the `fm` CLI (`fm respond`, `fm chat`, schema helpers). Prototype prompts and schemas on the Mac, then lock winners into `LanguageModelSession` instructions / Generable types / Evaluations. Default is on-device; PCC via documented model flags when entitled. Do not treat `fm` as a substitute for in-app availability UI on iPhone. Confirm flags with `fm --help` for your OS build—there is no documented `sudo fm license` prerequisite in Apple’s WWDC26 fm session.
 
 **Incorrect (only tune prompts inside App Store builds):**
 
@@ -1063,12 +1520,15 @@ Reference: [WWDC26 fm CLI and Python SDK](https://developer.apple.com/videos/pla
 3. [https://developer.apple.com/documentation/foundationmodels/generating-content-and-performing-tasks-with-foundation-models](https://developer.apple.com/documentation/foundationmodels/generating-content-and-performing-tasks-with-foundation-models)
 4. [https://developer.apple.com/documentation/foundationmodels/prompting-an-on-device-foundation-model](https://developer.apple.com/documentation/foundationmodels/prompting-an-on-device-foundation-model)
 5. [https://developer.apple.com/documentation/foundationmodels/generating-swift-data-structures-with-guided-generation](https://developer.apple.com/documentation/foundationmodels/generating-swift-data-structures-with-guided-generation)
-6. [https://developer.apple.com/documentation/foundationmodels/tool](https://developer.apple.com/documentation/foundationmodels/tool)
-7. [https://developer.apple.com/documentation/foundationmodels/expanding-generation-with-tool-calling](https://developer.apple.com/documentation/foundationmodels/expanding-generation-with-tool-calling)
-8. [https://developer.apple.com/documentation/foundationmodels/composing-dynamic-sessions-with-instructions-and-profiles](https://developer.apple.com/documentation/foundationmodels/composing-dynamic-sessions-with-instructions-and-profiles)
-9. [https://developer.apple.com/documentation/foundationmodels/detecting-available-apple-foundation-models](https://developer.apple.com/documentation/foundationmodels/detecting-available-apple-foundation-models)
-10. [https://developer.apple.com/documentation/appintents/orchestrating-complex-actions-with-app-skills](https://developer.apple.com/documentation/appintents/orchestrating-complex-actions-with-app-skills)
-11. [https://developer.apple.com/documentation/foundationmodels/evaluating-prompts-to-measure-performance-and-improve-model-responses](https://developer.apple.com/documentation/foundationmodels/evaluating-prompts-to-measure-performance-and-improve-model-responses)
-12. [https://developer.apple.com/videos/play/wwdc2025/286/](https://developer.apple.com/videos/play/wwdc2025/286/)
-13. [https://developer.apple.com/videos/play/wwdc2026/241/](https://developer.apple.com/videos/play/wwdc2026/241/)
-14. [https://github.com/apple/foundation-models-utilities](https://github.com/apple/foundation-models-utilities)
+6. [https://developer.apple.com/documentation/foundationmodels/languagemodelerror](https://developer.apple.com/documentation/foundationmodels/languagemodelerror)
+7. [https://developer.apple.com/documentation/foundationmodels/managing-the-context-window](https://developer.apple.com/documentation/foundationmodels/managing-the-context-window)
+8. [https://developer.apple.com/documentation/foundationmodels/tool](https://developer.apple.com/documentation/foundationmodels/tool)
+9. [https://developer.apple.com/documentation/foundationmodels/expanding-generation-with-tool-calling](https://developer.apple.com/documentation/foundationmodels/expanding-generation-with-tool-calling)
+10. [https://developer.apple.com/documentation/foundationmodels/composing-dynamic-sessions-with-instructions-and-profiles](https://developer.apple.com/documentation/foundationmodels/composing-dynamic-sessions-with-instructions-and-profiles)
+11. [https://developer.apple.com/documentation/foundationmodels/detecting-available-apple-foundation-models](https://developer.apple.com/documentation/foundationmodels/detecting-available-apple-foundation-models)
+12. [https://developer.apple.com/documentation/appintents/orchestrating-complex-actions-with-app-skills](https://developer.apple.com/documentation/appintents/orchestrating-complex-actions-with-app-skills)
+13. [https://developer.apple.com/documentation/foundationmodels/evaluating-prompts-to-measure-performance-and-improve-model-responses](https://developer.apple.com/documentation/foundationmodels/evaluating-prompts-to-measure-performance-and-improve-model-responses)
+14. [https://developer.apple.com/apple-intelligence/foundation-models-adapter/](https://developer.apple.com/apple-intelligence/foundation-models-adapter/)
+15. [https://developer.apple.com/videos/play/wwdc2025/286/](https://developer.apple.com/videos/play/wwdc2025/286/)
+16. [https://developer.apple.com/videos/play/wwdc2026/241/](https://developer.apple.com/videos/play/wwdc2026/241/)
+17. [https://github.com/apple/foundation-models-utilities](https://github.com/apple/foundation-models-utilities)

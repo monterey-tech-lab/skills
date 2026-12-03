@@ -11,20 +11,20 @@
         "Switches on SystemLanguageModel.default.availability (or equivalent documented availability API) and provides distinct fallbacks for unavailable cases such as deviceNotEligible, modelNotReady, or appleIntelligenceNotEnabled",
         "Defines an @Generable Swift type (with @Guide where useful) for the itinerary and generates it via session.respond(to:generating:) or an equivalent typed API, reading response.content rather than parsing free-text JSON",
         "Creates a LanguageModelSession with instructions that steer the task (role/style), not only a raw user prompt",
-        "Calls prewarm() and/or sets includeSchemaInPrompt: false when using few-shot or a known schema, and orders Generable properties so earlier fields (for example reasoning) appear before dependent fields when chain-of-thought matters"
+        "Does not set includeSchemaInPrompt: false without few-shot text that already demonstrates the full output shape; may call prewarm(); when the Generable type includes a reasoning/chain-of-thought string field, declares that field before dependent score/result fields"
       ]
     },
     {
       "id": 2,
       "name": "tool-calling-and-streaming",
       "prompt": "Add Foundation Models tool calling so the model can look up nearby points of interest from our app database, and stream a PartiallyGenerated itinerary into a SwiftUI list as snapshots arrive. Show the Tool protocol implementation, how tools attach to the session, and how to consume streamResponse without treating it like token-delta chat UI.",
-      "expected_output": "Sendable Tool with @Generable Arguments and call(arguments:); tools passed into LanguageModelSession; streamResponse consuming PartiallyGenerated snapshots with optional unwrapping in SwiftUI; single-flight awareness (isResponding).",
+      "expected_output": "Sendable Tool with @Generable Arguments and call(arguments:); tools passed into LanguageModelSession; streamResponse assigning partial.content PartiallyGenerated snapshots with optional unwrapping in SwiftUI; cancel-and-replace single-flight.",
       "files": [],
       "expectations": [
         "Implements Tool (or Tool<Arguments, Output>) with name, description, @Generable Arguments, and call(arguments:), and marks the tool Sendable",
         "Passes tools into LanguageModelSession at construction (or the documented session API for registering tools)—not an invented OpenAI-style tools JSON array",
-        "Uses streamResponse (or documented streaming API) and updates UI from PartiallyGenerated snapshots with optional properties, not by concatenating raw token deltas",
-        "Guards overlapping generation with session.isResponding and/or cancellation of the previous in-flight task before starting another streamResponse/respond"
+        "Uses streamResponse (or documented streaming API) and updates UI from PartiallyGenerated via snapshot.content (or equivalent .content assignment), not by assigning the raw stream element as if it were PartiallyGenerated or by concatenating raw token deltas",
+        "Uses cancel-and-replace for overlapping generation (cancel prior Task before starting a new respond/streamResponse) and/or disables UI while session.isResponding—does not use a guard that returns early on isResponding in a way that prevents canceling an active request"
       ]
     },
     {
@@ -42,14 +42,15 @@
     },
     {
       "id": 4,
-      "name": "edge-unavailable-and-single-flight",
-      "prompt": "Users on older iPhones and during first-boot model download see crashes or hung spinners when we always call LanguageModelSession.respond. Also we fire three overlapping respond calls from onAppear, onChange, and a button. How should we handle unavailable models and overlapping generation in production SwiftUI?",
-      "expected_output": "Availability-driven UI (hide or disable generate; explain modelNotReady vs deviceNotEligible); guard isResponding / cancel prior work; prefer .task cancellation; no unconditional respond.",
+      "name": "edge-unavailable-errors-context",
+      "prompt": "Users on older iPhones and during first-boot model download see crashes or hung spinners when we always call LanguageModelSession.respond. We also fire overlapping respond calls, swallow every failure as \"Generation failed\", and never recover when the transcript exceeds the context window. How should we handle unavailable models, overlapping generation, typed errors, and context overflow in production SwiftUI?",
+      "expected_output": "Availability-driven UI; cancel-and-replace single-flight; LanguageModelError (27+) with GenerationError fallback; tokenCount/contextSize and transcript condensing on overflow.",
       "files": [],
       "expectations": [
         "Requires checking model availability before calling respond/streamResponse and mapping unavailable reasons to user-visible states (not a silent crash or blank spinner forever)",
-        "Addresses overlapping generation: check isResponding and/or cancel prior tasks (e.g. SwiftUI .task) so concurrent respond calls are not fired",
-        "Distinguishes at least two unavailable reasons (e.g. deviceNotEligible vs modelNotReady) or states that the UI should branch on the availability enum cases"
+        "Addresses overlapping generation with cancel-and-replace (cancel prior tasks before a new request) and/or isResponding UI gating so concurrent respond calls are not fired",
+        "Catches LanguageModelError on OS 27+ (with LanguageModelSession.GenerationError fallback on OS 26) and maps at least two cases such as contextSizeExceeded, rateLimited, refusal, or guardrailViolation to distinct user-facing recovery—not only a generic Generation failed string",
+        "Mentions measuring or respecting context with contextSize and/or tokenCount(for:), and recovering from overflow by condensing the transcript or starting a new session"
       ]
     },
     {
@@ -63,6 +64,18 @@
         "Describes App Intents app skills via Skills.skillsbundle / Skills/<name>/SKILL.md for Siri/Apple Intelligence orchestration, distinct from coding-agent Agent Skills",
         "Mentions the Evaluations framework (or ToolCallEvaluator / evaluating prompts) and/or the fm CLI on macOS 27 for prototyping or measuring prompts before shipping",
         "Holds mid-session phase/mode on shared mutable state (for example @Observable) read inside DynamicProfile.body, or recreates the session only with history: so the transcript is preserved—does not advise recreating a session without history just to change tools"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "pcc-vision-options",
+      "prompt": "Our macOS 27 demo needs Private Cloud Compute for long research prompts and on-device image understanding for trip photos. Show how to gate PCC with entitlement, availability, and quota, how to attach an image only when vision is available, and how to set greedy GenerationOptions for a classification Generable enum.",
+      "expected_output": "PCC entitlement + availability enum switch (incl. systemNotReady) + quotaUsage.isLimitReached; Attachment with vision capability check; GenerationOptions samplingMode/sampling greedy for classification.",
+      "files": [],
+      "expectations": [
+        "Requires the Private Cloud Compute entitlement and, before prompting PrivateCloudComputeLanguageModel, switches on the PCC availability enum with distinct unavailable cases that include systemNotReady (not only a Boolean isAvailable check) and also checks quotaUsage.isLimitReached (or equivalent documented quota API)",
+        "Gates image prompts on OS 27+ vision capability (capabilities.contains(.vision) or documented equivalent) and uses Attachment (or documented image prompt API) rather than inventing an OS 26 image API",
+        "Sets GenerationOptions with greedy sampling using the OS 27 samplingMode: label (or an explicit #available branch that uses samplingMode: on 27 and sampling: on 26) for classification / closed-enum reliability"
       ]
     }
   ]

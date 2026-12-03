@@ -49,6 +49,10 @@ struct BookHotelTool: Tool {
 
     private let bookings: BookingService
 
+    init(bookings: BookingService) {
+        self.bookings = bookings
+    }
+
     func call(arguments: Arguments) async throws -> String {
         guard try await bookings.isConfirmed(
             hotelID: arguments.hotelID,
@@ -65,6 +69,17 @@ protocol BookingService: Sendable {
     func isConfirmed(hotelID: String, token: String) async throws -> Bool
     func chargeAndConfirm(hotelID: String) async throws
 }
+
+struct PreviewBookingService: BookingService {
+    func isConfirmed(hotelID: String, token: String) async throws -> Bool {
+        !token.isEmpty
+    }
+
+    func chargeAndConfirm(hotelID: String) async throws {}
+}
+
+let bookings = PreviewBookingService()
+let tool = BookHotelTool(bookings: bookings)
 ```
 
 Escape hatch: omit booking tools from the session until the UI confirmation step completes, then attach them via a Dynamic Profile (OS 27+) for the booking phase.

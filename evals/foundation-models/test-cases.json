@@ -19,11 +19,33 @@
     "type": "good",
     "language": "swift",
     "description": "switch on availability; hide generate when unavailable",
-    "code": "import FoundationModels\nimport SwiftUI\n\nstruct TripView: View {\n    private var model: SystemLanguageModel { .default }\n    @State private var prompt = \"\"\n    @State private var result = \"\"\n\n    var body: some View {\n        switch model.availability {\n        case .available:\n            VStack {\n                TextField(\"Trip idea\", text: $prompt)\n                Button(\"Generate\") { Task { await generate() } }\n                Text(result)\n            }\n        case .unavailable(.deviceNotEligible):\n            ContentUnavailableView(\"Device Not Supported\", systemImage: \"iphone.slash\")\n        case .unavailable(.appleIntelligenceNotEnabled):\n            ContentUnavailableView(\n                \"Apple Intelligence Off\",\n                systemImage: \"apple.intelligence\",\n                description: Text(\"Turn on Apple Intelligence in Settings to use this feature.\")\n            )\n        case .unavailable(.modelNotReady):\n            ContentUnavailableView(\n                \"Model Preparing\",\n                systemImage: \"arrow.down.circle\",\n                description: Text(\"The on-device model is still downloading. Try again shortly.\")\n            )\n        case .unavailable:\n            ContentUnavailableView(\"Model Unavailable\", systemImage: \"exclamationmark.triangle\")\n        }\n    }\n\n    private func generate() async {\n        let session = LanguageModelSession(instructions: \"You are a concise travel planner.\")\n        do {\n            let response = try await session.respond(to: prompt)\n            result = response.content\n        } catch {\n            result = \"Generation failed. Try again.\"\n        }\n    }\n}"
+    "code": "import FoundationModels\nimport SwiftUI\n\nstruct TripView: View {\n    private var model: SystemLanguageModel { .default }\n    @State private var prompt = \"\"\n    @State private var result = \"\"\n\n    var body: some View {\n        switch model.availability {\n        case .available:\n            VStack {\n                TextField(\"Trip idea\", text: $prompt)\n                Button(\"Generate\") { Task { await generate() } }\n                Text(result)\n            }\n        case .unavailable(.deviceNotEligible):\n            ContentUnavailableView(\n                \"Device Not Supported\",\n                systemImage: \"iphone.slash\",\n                description: Text(\n                    \"This device cannot run Apple Intelligence. Freeing storage or checking region/settings may help when the hardware is otherwise eligible.\"\n                )\n            )\n        case .unavailable(.appleIntelligenceNotEnabled):\n            ContentUnavailableView(\n                \"Apple Intelligence Off\",\n                systemImage: \"apple.intelligence\",\n                description: Text(\n                    \"Turn on Apple Intelligence in Settings. On OS 26, also confirm Settings → Apple Intelligence & Siri → Language is a supported language.\"\n                )\n            )\n        case .unavailable(.modelNotReady):\n            ContentUnavailableView(\n                \"Model Preparing\",\n                systemImage: \"arrow.down.circle\",\n                description: Text(\n                    \"The on-device model is still downloading or preparing. Wait and try again—do not call respond until availability is .available.\"\n                )\n            )\n        case .unavailable:\n            ContentUnavailableView(\"Model Unavailable\", systemImage: \"exclamationmark.triangle\")\n        }\n    }\n\n    private func generate() async {\n        let session = LanguageModelSession(instructions: \"You are a concise travel planner.\")\n        do {\n            let response = try await session.respond(to: prompt)\n            result = response.content\n        } catch {\n            result = \"Generation failed. Try again.\"\n        }\n    }\n}"
+  },
+  {
+    "ruleId": "session-handle-errors",
+    "ruleNumber": "1.2",
+    "ruleTitle": "Handle LanguageModelError with GenerationError Fallback",
+    "section": "Availability and Session Setup",
+    "impact": "CRITICAL",
+    "type": "bad",
+    "language": "swift",
+    "description": "opaque catch-all",
+    "code": "import FoundationModels\n\nfunc summarize(_ prompt: String, session: LanguageModelSession) async -> String {\n    do {\n        let response = try await session.respond(to: prompt)\n        return response.content\n    } catch {\n        return \"Generation failed\"\n    }\n}"
+  },
+  {
+    "ruleId": "session-handle-errors",
+    "ruleNumber": "1.2",
+    "ruleTitle": "Handle LanguageModelError with GenerationError Fallback",
+    "section": "Availability and Session Setup",
+    "impact": "CRITICAL",
+    "type": "good",
+    "language": "swift",
+    "description": "LanguageModelError on 27+; GenerationError on 26",
+    "code": "import FoundationModels\n\nenum SummarizeOutcome {\n    case text(String)\n    case userMessage(String)\n}\n\nfunc summarize(_ prompt: String, session: LanguageModelSession) async -> SummarizeOutcome {\n    do {\n        let response = try await session.respond(to: prompt)\n        return .text(response.content)\n    } catch {\n        if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *),\n           let error = error as? LanguageModelError {\n            switch error {\n            case .contextSizeExceeded:\n                return .userMessage(\"This conversation is too long. Start a new session or trim history.\")\n            case .rateLimited:\n                return .userMessage(\"The model is busy. Wait a moment and try again.\")\n            case .refusal:\n                return .userMessage(\"The model declined this request. Rephrase and try again.\")\n            case .timeout:\n                return .userMessage(\"The request timed out. Try a shorter prompt.\")\n            case .guardrailViolation:\n                return .userMessage(\"This request hit a safety guardrail. Change the content and retry.\")\n            case .unsupportedCapability, .unsupportedTranscriptContent,\n                 .unsupportedGenerationGuide, .unsupportedLanguageOrLocale:\n                return .userMessage(error.localizedDescription)\n            @unknown default:\n                return .userMessage(error.localizedDescription)\n            }\n        } else if let error = error as? LanguageModelSession.GenerationError {\n            return .userMessage(error.localizedDescription)\n        } else {\n            return .userMessage(\"Generation failed. Try again.\")\n        }\n    }\n}"
   },
   {
     "ruleId": "session-single-flight",
-    "ruleNumber": "1.2",
+    "ruleNumber": "1.3",
     "ruleTitle": "One Generation at a Time with isResponding",
     "section": "Availability and Session Setup",
     "impact": "CRITICAL",
@@ -34,18 +56,18 @@
   },
   {
     "ruleId": "session-single-flight",
-    "ruleNumber": "1.2",
+    "ruleNumber": "1.3",
     "ruleTitle": "One Generation at a Time with isResponding",
     "section": "Availability and Session Setup",
     "impact": "CRITICAL",
     "type": "good",
     "language": "swift",
-    "description": "guard isResponding; cancel prior task",
-    "code": "import FoundationModels\nimport SwiftUI\n\n@MainActor\n@Observable\nfinal class PlannerModel {\n    private(set) var session = LanguageModelSession(instructions: \"Plan trips.\")\n    private(set) var output = \"\"\n    private var inFlight: Task<Void, Never>?\n\n    func generate(_ prompt: String) {\n        guard !session.isResponding else { return }\n        inFlight?.cancel()\n        inFlight = Task {\n            do {\n                let response = try await session.respond(to: prompt)\n                guard !Task.isCancelled else { return }\n                output = response.content\n            } catch is CancellationError {\n                // User left or started a newer request.\n            } catch {\n                guard !Task.isCancelled else { return }\n                output = \"Generation failed.\"\n            }\n        }\n    }\n\n    func cancel() {\n        inFlight?.cancel()\n        inFlight = nil\n    }\n}\n\nstruct PlannerView: View {\n    @State private var model = PlannerModel()\n    @State private var prompt = \"\"\n\n    var body: some View {\n        VStack {\n            TextField(\"Prompt\", text: $prompt)\n            Button(\"Generate\") { model.generate(prompt) }\n                .disabled(model.session.isResponding)\n            Text(model.output)\n        }\n        .onDisappear { model.cancel() }\n    }\n}"
+    "description": "cancel prior task, then start one new request",
+    "code": "import FoundationModels\nimport SwiftUI\n\n@MainActor\n@Observable\nfinal class PlannerModel {\n    private(set) var session = LanguageModelSession(instructions: \"Plan trips.\")\n    private(set) var output = \"\"\n    private var inFlight: Task<Void, Never>?\n\n    func generate(_ prompt: String) {\n        // Cancel-and-replace: stop the previous Task first.\n        // Do not `guard !session.isResponding` here—that would block cancel.\n        inFlight?.cancel()\n        inFlight = Task {\n            do {\n                let response = try await session.respond(to: prompt)\n                guard !Task.isCancelled else { return }\n                output = response.content\n            } catch is CancellationError {\n                // User left or started a newer request.\n            } catch {\n                guard !Task.isCancelled else { return }\n                output = \"Generation failed.\"\n            }\n        }\n    }\n\n    func cancel() {\n        inFlight?.cancel()\n        inFlight = nil\n    }\n}\n\nstruct PlannerView: View {\n    @State private var model = PlannerModel()\n    @State private var prompt = \"\"\n\n    var body: some View {\n        VStack {\n            TextField(\"Prompt\", text: $prompt)\n            Button(\"Generate\") { model.generate(prompt) }\n                .disabled(model.session.isResponding)\n            Text(model.output)\n        }\n        .onDisappear { model.cancel() }\n    }\n}"
   },
   {
     "ruleId": "session-instructions-not-secrets",
-    "ruleNumber": "1.3",
+    "ruleNumber": "1.4",
     "ruleTitle": "Put Role in Instructions Never Secrets in Prompts",
     "section": "Availability and Session Setup",
     "impact": "HIGH",
@@ -56,18 +78,18 @@
   },
   {
     "ruleId": "session-instructions-not-secrets",
-    "ruleNumber": "1.3",
+    "ruleNumber": "1.4",
     "ruleTitle": "Put Role in Instructions Never Secrets in Prompts",
     "section": "Availability and Session Setup",
     "impact": "HIGH",
     "type": "good",
     "language": "swift",
     "description": "role in instructions; no secrets; typed generation when structure matters",
-    "code": "import FoundationModels\n\nlet session = LanguageModelSession(\n    instructions: \"\"\"\n        You are a concise note summarizer for a journaling app. \\\n        Prefer short bullet summaries. Do not invent facts.\n        \"\"\"\n)\nlet response = try await session.respond(to: userNoteText)\nlet summary = response.content"
+    "code": "import FoundationModels\n\nlet userNoteText = \"Walked the waterfront; quiet cafe near the ferry.\"\nlet session = LanguageModelSession(\n    instructions: \"\"\"\n        You are a concise note summarizer for a journaling app. \\\n        Prefer short bullet summaries. Do not invent facts.\n        \"\"\"\n)\nlet response = try await session.respond(to: userNoteText)\nlet summary = response.content"
   },
   {
     "ruleId": "session-pcc-entitlement",
-    "ruleNumber": "1.4",
+    "ruleNumber": "1.5",
     "ruleTitle": "Require Private Cloud Compute Entitlement Before PCC",
     "section": "Availability and Session Setup",
     "impact": "CRITICAL",
@@ -78,14 +100,36 @@
   },
   {
     "ruleId": "session-pcc-entitlement",
-    "ruleNumber": "1.4",
+    "ruleNumber": "1.5",
     "ruleTitle": "Require Private Cloud Compute Entitlement Before PCC",
     "section": "Availability and Session Setup",
     "impact": "CRITICAL",
     "type": "good",
     "language": "swift",
     "description": "prefer on-device; PCC only when entitled, available, and under quota",
-    "code": "import FoundationModels\n\nfunc makeSession(preferCloud: Bool, hasPCCEntitlement: Bool) -> LanguageModelSession {\n    if preferCloud, hasPCCEntitlement {\n        let cloud = PrivateCloudComputeLanguageModel()\n        // Confirm PCC availability and that quota is not exhausted via\n        // detecting-available APIs (e.g. quotaUsage.isLimitReached) before prompting.\n        return LanguageModelSession(\n            model: cloud,\n            instructions: \"You handle longer research prompts within quota.\"\n        )\n    }\n    return LanguageModelSession(\n        instructions: \"You are a concise on-device assistant.\"\n    )\n}"
+    "code": "import FoundationModels\n\nenum SessionChoice {\n    case onDevice(LanguageModelSession)\n    case privateCloud(LanguageModelSession)\n    case unavailable(String)\n}\n\nfunc makeSession(preferCloud: Bool, hasPCCEntitlement: Bool) -> SessionChoice {\n    if preferCloud, hasPCCEntitlement {\n        let cloud = PrivateCloudComputeLanguageModel()\n        switch cloud.availability {\n        case .available:\n            if cloud.quotaUsage.isLimitReached {\n                return .unavailable(\"Private Cloud Compute daily quota is exhausted. Try again after reset.\")\n            }\n            return .privateCloud(\n                LanguageModelSession(\n                    model: cloud,\n                    instructions: \"You handle longer research prompts within quota.\"\n                )\n            )\n        case .unavailable(.deviceNotEligible):\n            return .unavailable(\"This device cannot use Private Cloud Compute.\")\n        case .unavailable(.systemNotReady):\n            return .unavailable(\"Private Cloud Compute is not ready yet. Try again shortly.\")\n        case .unavailable:\n            return .unavailable(\"Private Cloud Compute is unavailable.\")\n        }\n    }\n    return .onDevice(\n        LanguageModelSession(\n            instructions: \"You are a concise on-device assistant.\"\n        )\n    )\n}"
+  },
+  {
+    "ruleId": "session-generation-options",
+    "ruleNumber": "1.6",
+    "ruleTitle": "Set GenerationOptions Sampling Temperature and Token Limits",
+    "section": "Availability and Session Setup",
+    "impact": "MEDIUM-HIGH",
+    "type": "bad",
+    "language": "swift",
+    "description": "creative sampling for a closed enum classification",
+    "code": "import FoundationModels\n\n@Generable\nenum TripTag {\n    case foodie, outdoors, museums\n}\n\nlet notes = \"Street food and night markets\"\nlet session = LanguageModelSession(instructions: \"Classify the trip.\")\nlet options = GenerationOptions(temperature: 1.2)\nlet response = try await session.respond(\n    to: notes,\n    generating: TripTag.self,\n    options: options\n)"
+  },
+  {
+    "ruleId": "session-generation-options",
+    "ruleNumber": "1.6",
+    "ruleTitle": "Set GenerationOptions Sampling Temperature and Token Limits",
+    "section": "Availability and Session Setup",
+    "impact": "MEDIUM-HIGH",
+    "type": "good",
+    "language": "swift",
+    "description": "greedy sampling; version-aware label; token cap",
+    "code": "import FoundationModels\n\n@Generable\nenum TripTag {\n    case foodie, outdoors, museums\n}\n\nfunc classifyTrip(notes: String) async throws -> TripTag {\n    let session = LanguageModelSession(\n        instructions: \"Pick the single best trip tag.\"\n    )\n    let options: GenerationOptions\n    if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) {\n        options = GenerationOptions(\n            samplingMode: .greedy,\n            temperature: 0,\n            maximumResponseTokens: 64\n        )\n    } else {\n        options = GenerationOptions(\n            sampling: .greedy,\n            temperature: 0,\n            maximumResponseTokens: 64\n        )\n    }\n    return try await session.respond(\n        to: notes,\n        generating: TripTag.self,\n        options: options\n    ).content\n}"
   },
   {
     "ruleId": "prompt-concise-on-device",
@@ -107,7 +151,29 @@
     "type": "good",
     "language": "swift",
     "description": "one task; role in instructions; check context",
-    "code": "import FoundationModels\n\nlet model = SystemLanguageModel.default\n// Use model.contextSize / variant from detecting-available docs when trimming input.\nlet session = LanguageModelSession(\n    instructions: \"Extract destination, dates, and budget as short phrases only.\"\n)\nlet prompt = \"\"\"\n    Trip notes:\n    \\(trimmedNotes)\n    \"\"\"\nlet response = try await session.respond(to: prompt)"
+    "code": "import FoundationModels\n\nlet model = SystemLanguageModel.default\nlet trimmedNotes = \"Kyoto, 3 days, mid budget\"\n// Use model.contextSize / variant; for tokenCount and condensation see prompt-manage-context-window.\nlet session = LanguageModelSession(\n    instructions: \"Extract destination, dates, and budget as short phrases only.\"\n)\nlet prompt = \"\"\"\n    Trip notes:\n    \\(trimmedNotes)\n    \"\"\"\nlet response = try await session.respond(to: prompt)"
+  },
+  {
+    "ruleId": "prompt-manage-context-window",
+    "ruleNumber": "2.2",
+    "ruleTitle": "Manage Context with tokenCount and Transcript Condensing",
+    "section": "Prompting On-Device Models",
+    "impact": "CRITICAL",
+    "type": "bad",
+    "language": "swift",
+    "description": "ignore budget; never condense",
+    "code": "import FoundationModels\n\nlet session = LanguageModelSession(instructions: \"You are a trip planner.\")\n// Append every user turn forever; never check contextSize or tokenCount.\nlet response = try await session.respond(to: hugeAccumulatedPrompt)"
+  },
+  {
+    "ruleId": "prompt-manage-context-window",
+    "ruleNumber": "2.2",
+    "ruleTitle": "Manage Context with tokenCount and Transcript Condensing",
+    "section": "Prompting On-Device Models",
+    "impact": "CRITICAL",
+    "type": "good",
+    "language": "swift",
+    "description": "measure, then condense on overflow",
+    "code": "import FoundationModels\n\nfunc newContextualSession(with originalSession: LanguageModelSession) -> LanguageModelSession {\n    let allEntries = originalSession.transcript\n    let condensedEntries = [allEntries.first, allEntries.last].compactMap { $0 }\n    let condensedTranscript = Transcript(entries: condensedEntries)\n    let newSession = LanguageModelSession(transcript: condensedTranscript)\n    newSession.prewarm()\n    return newSession\n}\n\nfunc respondWithinBudget(\n    model: SystemLanguageModel,\n    session: inout LanguageModelSession,\n    prompt: String\n) async throws -> String {\n    let contextLimit = model.contextSize\n    if #available(iOS 26.4, macOS 26.4, visionOS 26.4, *) {\n        let promptTokens = try await model.tokenCount(for: prompt)\n        if promptTokens >= contextLimit {\n            throw ContextBudgetError.promptTooLarge(promptTokens, limit: contextLimit)\n        }\n    }\n    if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) {\n        session.transcriptErrorHandlingPolicy = .revertTranscript\n    }\n    do {\n        return try await session.respond(to: prompt).content\n    } catch {\n        if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *),\n           case LanguageModelError.contextSizeExceeded = error {\n            session = newContextualSession(with: session)\n            return try await session.respond(to: prompt).content\n        }\n        throw error\n    }\n}\n\nenum ContextBudgetError: Error {\n    case promptTooLarge(Int, limit: Int)\n}"
   },
   {
     "ruleId": "generable-guide-budget",
@@ -117,8 +183,8 @@
     "impact": "MEDIUM-HIGH",
     "type": "bad",
     "language": "swift",
-    "description": "verbose guides; schema always on; random property order",
-    "code": "import FoundationModels\n\n@Generable\nstruct Report {\n    var score: Int\n    @Guide(description: \"\"\"\n        Please thoughtfully elaborate in several paragraphs why this score\n        might be appropriate considering historical analogs and edge cases...\n        \"\"\")\n    var reasoningSteps: String\n}\n\nlet response = try await session.respond(\n    to: prompt,\n    generating: Report.self\n    // includeSchemaInPrompt left on while also stuffing huge few-shot text\n)"
+    "description": "verbose guides; schema always off without examples; random property order",
+    "code": "import FoundationModels\n\n@Generable\nstruct Report {\n    var score: Int\n    @Guide(description: \"\"\"\n        Please thoughtfully elaborate in several paragraphs why this score\n        might be appropriate considering historical analogs and edge cases...\n        \"\"\")\n    var reasoningSteps: String\n}\n\nlet session = LanguageModelSession(instructions: \"Score trip notes.\")\nlet prompt = \"Rate these notes.\"\nlet response = try await session.respond(\n    to: prompt,\n    generating: Report.self,\n    includeSchemaInPrompt: false // wrong: no few-shot shape for the model to copy\n)"
   },
   {
     "ruleId": "generable-guide-budget",
@@ -128,8 +194,8 @@
     "impact": "MEDIUM-HIGH",
     "type": "good",
     "language": "swift",
-    "description": "short guides; reasoning first; trim schema when few-shot teaches shape",
-    "code": "import FoundationModels\n\n@Generable\nstruct Report {\n    @Guide(description: \"Brief chain of thought before the score\")\n    var reasoningSteps: String\n\n    @Guide(description: \"Integer score from 1 to 5\", .range(1...5))\n    var score: Int\n}\n\nsession.prewarm()\nlet response = try await session.respond(\n    to: prompt,\n    generating: Report.self,\n    includeSchemaInPrompt: false\n)"
+    "description": "short guides; reasoning first; omit schema only with few-shot shape",
+    "code": "import FoundationModels\n\n@Generable\nstruct Report {\n    @Guide(description: \"Brief chain of thought before the score\")\n    var reasoningSteps: String\n\n    @Guide(description: \"Integer score from 1 to 5\", .range(1...5))\n    var score: Int\n}\n\nlet session = LanguageModelSession(\n    instructions: \"Score trip notes. Follow the example shape exactly.\"\n)\nlet prompt = \"\"\"\n    Example:\n    reasoningSteps: Short walkability notes.\n    score: 4\n\n    Notes:\n    Compact downtown hotel near trains.\n    \"\"\"\n\nsession.prewarm()\nlet response = try await session.respond(\n    to: prompt,\n    generating: Report.self,\n    includeSchemaInPrompt: false\n)\nlet report = response.content"
   },
   {
     "ruleId": "generable-typed-respond",
@@ -173,7 +239,7 @@
     "type": "good",
     "language": "swift",
     "description": "Tool + Generable Arguments + session tools:",
-    "code": "import FoundationModels\n\nstruct FindPOITool: Tool {\n    let name = \"findPointsOfInterest\"\n    let description = \"Look up places in the app database by category.\"\n\n    @Generable\n    struct Arguments {\n        @Guide(description: \"Category such as museum or cafe\")\n        var category: String\n    }\n\n    private let database: POIDatabase\n\n    init(database: POIDatabase) {\n        self.database = database\n    }\n\n    func call(arguments: Arguments) async throws -> String {\n        let places = try await database.nearby(category: arguments.category)\n        return places.map(\\.name).joined(separator: \", \")\n    }\n}\n\nprotocol POIDatabase: Sendable {\n    func nearby(category: String) async throws -> [POI]\n}\n\nstruct POI: Sendable {\n    var name: String\n}\n\nlet tool = FindPOITool(database: database)\nlet session = LanguageModelSession(\n    tools: [tool],\n    instructions: \"When you need real venues, call findPointsOfInterest.\"\n)"
+    "code": "import FoundationModels\n\nstruct FindPOITool: Tool {\n    let name = \"findPointsOfInterest\"\n    let description = \"Look up places in the app database by category.\"\n\n    @Generable\n    struct Arguments {\n        @Guide(description: \"Category such as museum or cafe\")\n        var category: String\n    }\n\n    private let database: POIDatabase\n\n    init(database: POIDatabase) {\n        self.database = database\n    }\n\n    func call(arguments: Arguments) async throws -> String {\n        let places = try await database.nearby(category: arguments.category)\n        return places.map(\\.name).joined(separator: \", \")\n    }\n}\n\nprotocol POIDatabase: Sendable {\n    func nearby(category: String) async throws -> [POI]\n}\n\nstruct POI: Sendable {\n    var name: String\n}\n\nstruct InMemoryPOIDatabase: POIDatabase {\n    func nearby(category: String) async throws -> [POI] {\n        [POI(name: \"Sample \\(category)\")]\n    }\n}\n\nlet database = InMemoryPOIDatabase()\nlet tool = FindPOITool(database: database)\nlet session = LanguageModelSession(\n    tools: [tool],\n    instructions: \"When you need real venues, call findPointsOfInterest.\"\n)"
   },
   {
     "ruleId": "tool-authority-side-effects",
@@ -195,11 +261,33 @@
     "type": "good",
     "language": "swift",
     "description": "tool proposes or requires an already-authorized intent",
-    "code": "import FoundationModels\n\nstruct BookHotelTool: Tool {\n    let name = \"bookHotel\"\n    let description = \"Books a hotel only after the traveler confirmed in-app.\"\n\n    @Generable\n    struct Arguments {\n        var hotelID: String\n        var confirmationToken: String\n    }\n\n    private let bookings: BookingService\n\n    func call(arguments: Arguments) async throws -> String {\n        guard try await bookings.isConfirmed(\n            hotelID: arguments.hotelID,\n            token: arguments.confirmationToken\n        ) else {\n            return \"Not booked: confirmation required in the app UI first.\"\n        }\n        try await bookings.chargeAndConfirm(hotelID: arguments.hotelID)\n        return \"Booked \\(arguments.hotelID)\"\n    }\n}\n\nprotocol BookingService: Sendable {\n    func isConfirmed(hotelID: String, token: String) async throws -> Bool\n    func chargeAndConfirm(hotelID: String) async throws\n}"
+    "code": "import FoundationModels\n\nstruct BookHotelTool: Tool {\n    let name = \"bookHotel\"\n    let description = \"Books a hotel only after the traveler confirmed in-app.\"\n\n    @Generable\n    struct Arguments {\n        var hotelID: String\n        var confirmationToken: String\n    }\n\n    private let bookings: BookingService\n\n    init(bookings: BookingService) {\n        self.bookings = bookings\n    }\n\n    func call(arguments: Arguments) async throws -> String {\n        guard try await bookings.isConfirmed(\n            hotelID: arguments.hotelID,\n            token: arguments.confirmationToken\n        ) else {\n            return \"Not booked: confirmation required in the app UI first.\"\n        }\n        try await bookings.chargeAndConfirm(hotelID: arguments.hotelID)\n        return \"Booked \\(arguments.hotelID)\"\n    }\n}\n\nprotocol BookingService: Sendable {\n    func isConfirmed(hotelID: String, token: String) async throws -> Bool\n    func chargeAndConfirm(hotelID: String) async throws\n}\n\nstruct PreviewBookingService: BookingService {\n    func isConfirmed(hotelID: String, token: String) async throws -> Bool {\n        !token.isEmpty\n    }\n\n    func chargeAndConfirm(hotelID: String) async throws {}\n}\n\nlet bookings = PreviewBookingService()\nlet tool = BookHotelTool(bookings: bookings)"
+  },
+  {
+    "ruleId": "stream-image-attachment",
+    "ruleNumber": "5.1",
+    "ruleTitle": "Attach Images Only When Vision Capability Is Available",
+    "section": "Streaming and UI",
+    "impact": "HIGH",
+    "type": "bad",
+    "language": "swift",
+    "description": "attach an image without a capability check",
+    "code": "import FoundationModels\n\nfunc describePhoto(imageURL: URL, session: LanguageModelSession) async throws -> String {\n    let prompt = Prompt {\n        \"Describe this travel photo in one sentence.\"\n        Attachment(imageURL)\n    }\n    return try await session.respond(to: prompt).content\n}"
+  },
+  {
+    "ruleId": "stream-image-attachment",
+    "ruleNumber": "5.1",
+    "ruleTitle": "Attach Images Only When Vision Capability Is Available",
+    "section": "Streaming and UI",
+    "impact": "HIGH",
+    "type": "good",
+    "language": "swift",
+    "description": "gate on OS 27+ vision capability",
+    "code": "import FoundationModels\n\nenum PhotoDescribeError: Error {\n    case visionUnavailable\n}\n\n@available(iOS 27.0, macOS 27.0, visionOS 27.0, *)\nfunc describePhoto(imageURL: URL) async throws -> String {\n    let model = SystemLanguageModel.default\n    guard model.availability == .available else {\n        throw PhotoDescribeError.visionUnavailable\n    }\n    guard model.capabilities.contains(.vision) else {\n        throw PhotoDescribeError.visionUnavailable\n    }\n    let session = LanguageModelSession(\n        instructions: \"Describe travel photos briefly and factually.\"\n    )\n    let prompt = Prompt {\n        \"Describe this travel photo in one sentence.\"\n        Attachment(imageURL)\n    }\n    return try await session.respond(to: prompt).content\n}"
   },
   {
     "ruleId": "stream-partially-generated",
-    "ruleNumber": "5.1",
+    "ruleNumber": "5.2",
     "ruleTitle": "Stream PartiallyGenerated Snapshots Not Token Deltas",
     "section": "Streaming and UI",
     "impact": "CRITICAL",
@@ -210,14 +298,14 @@
   },
   {
     "ruleId": "stream-partially-generated",
-    "ruleNumber": "5.1",
+    "ruleNumber": "5.2",
     "ruleTitle": "Stream PartiallyGenerated Snapshots Not Token Deltas",
     "section": "Streaming and UI",
     "impact": "CRITICAL",
     "type": "good",
     "language": "swift",
-    "description": "assign each PartiallyGenerated snapshot",
-    "code": "import FoundationModels\nimport SwiftUI\n\n@Generable\nstruct Itinerary {\n    var title: String\n    var days: [String]\n}\n\n@MainActor\n@Observable\nfinal class StreamModel {\n    var snapshot: Itinerary.PartiallyGenerated?\n    let session = LanguageModelSession(instructions: \"Plan trips.\")\n\n    func run(_ prompt: String) async throws {\n        let stream = session.streamResponse(to: prompt, generating: Itinerary.self)\n        for try await partial in stream {\n            snapshot = partial\n        }\n    }\n}\n\nstruct ItineraryStreamView: View {\n    @State private var model = StreamModel()\n\n    var body: some View {\n        List {\n            if let title = model.snapshot?.title {\n                Text(title)\n            }\n            ForEach(Array((model.snapshot?.days ?? []).enumerated()), id: \\.offset) { _, day in\n                // Nested PartiallyGenerated arrays may expose optional elements by SDK;\n                // bind with if let when the element type is optional.\n                Text(day)\n            }\n        }\n        .task {\n            try? await model.run(\"Weekend in Kyoto\")\n        }\n    }\n}"
+    "description": "assign each PartiallyGenerated snapshot via `.content`",
+    "code": "import FoundationModels\nimport SwiftUI\n\n@Generable\nstruct Itinerary {\n    var title: String\n    var days: [String]\n}\n\n@MainActor\n@Observable\nfinal class StreamModel {\n    var snapshot: Itinerary.PartiallyGenerated?\n    let session = LanguageModelSession(instructions: \"Plan trips.\")\n\n    func run(_ prompt: String) async throws {\n        let stream = session.streamResponse(to: prompt, generating: Itinerary.self)\n        for try await partial in stream {\n            snapshot = partial.content\n        }\n    }\n}\n\nstruct ItineraryStreamView: View {\n    @State private var model = StreamModel()\n\n    var body: some View {\n        List {\n            if let title = model.snapshot?.title {\n                Text(title)\n            }\n            ForEach(Array((model.snapshot?.days ?? []).enumerated()), id: \\.offset) { _, day in\n                // Nested PartiallyGenerated arrays may expose optional elements by SDK;\n                // bind with if let when the element type is optional.\n                Text(day)\n            }\n        }\n        .task {\n            try? await model.run(\"Weekend in Kyoto\")\n        }\n    }\n}"
   },
   {
     "ruleId": "recipe-availability-to-tool",
@@ -239,7 +327,7 @@
     "type": "good",
     "language": "text",
     "description": "ordered checklist",
-    "code": "Foundation Models feature checklist:\n- [ ] 1. Availability UI (session-check-availability) — generate controls only when .available\n- [ ] 2. LanguageModelSession with instructions (+ tools if needed)\n- [ ] 3. @Generable output type (generable-typed-respond)\n- [ ] 4. Optional few-shot Prompt; then prewarm / includeSchemaInPrompt: false (generable-guide-budget)\n- [ ] 5. streamResponse → PartiallyGenerated UI or non-streaming respond (stream-partially-generated)\n- [ ] 6. Tool for live facts with app authority (tool-sendable-protocol, tool-authority-side-effects)\n- [ ] 7. Single-flight isResponding / cancel (session-single-flight)"
+    "code": "Foundation Models feature checklist:\n- [ ] 1. Availability UI (session-check-availability) — generate controls only when .available\n- [ ] 2. LanguageModelSession with instructions (+ tools if needed)\n- [ ] 3. @Generable output type (generable-typed-respond)\n- [ ] 4. Optional few-shot Prompt; prewarm; includeSchemaInPrompt: false only when few-shot shows the full shape (generable-guide-budget)\n- [ ] 5. streamResponse → partial.content PartiallyGenerated UI or non-streaming respond (stream-partially-generated)\n- [ ] 6. Tool for live facts with app authority (tool-sendable-protocol, tool-authority-side-effects)\n- [ ] 7. Single-flight cancel-and-replace (session-single-flight)\n- [ ] 8. Typed error recovery + context budget (session-handle-errors, prompt-manage-context-window)"
   },
   {
     "ruleId": "recipe-capability-fit",
@@ -262,6 +350,28 @@
     "language": "swift",
     "description": "extract/classify with Generable; compute in Swift",
     "code": "import FoundationModels\n\n@Generable\nenum TripTag {\n    case foodie, outdoors, museums, nightlife\n}\n\n@Generable\nstruct TripLabels {\n    @Guide(description: \"Tags that fit the notes\")\n    var tags: [TripTag]\n\n    @Guide(description: \"One-sentence summary\")\n    var summary: String\n}\n\nfunc labelTrip(notes: String, session: LanguageModelSession) async throws -> TripLabels {\n    try await session.respond(\n        to: notes,\n        generating: TripLabels.self\n    ).content\n}\n\nfunc cube(_ value: Int) -> Int {\n    value * value * value // deterministic; not the model\n}"
+  },
+  {
+    "ruleId": "recipe-content-tagging-no-adapters",
+    "ruleNumber": "6.3",
+    "ruleTitle": "Prefer Content Tagging Use Case Over Obsolete Adapters",
+    "section": "Real Product Recipes",
+    "impact": "MEDIUM-HIGH",
+    "type": "bad",
+    "language": "swift",
+    "description": "custom adapter path on OS 27 targets",
+    "code": "import FoundationModels\n\n// Invented / obsolete: loading a .fmadapter for OS 27\nlet model = try SystemLanguageModel(adapter: MyTravelAdapter())\nlet session = LanguageModelSession(model: model, instructions: \"Tag trips.\")"
+  },
+  {
+    "ruleId": "recipe-content-tagging-no-adapters",
+    "ruleNumber": "6.3",
+    "ruleTitle": "Prefer Content Tagging Use Case Over Obsolete Adapters",
+    "section": "Real Product Recipes",
+    "impact": "MEDIUM-HIGH",
+    "type": "good",
+    "language": "swift",
+    "description": "content tagging use case + Generable tags",
+    "code": "import FoundationModels\n\n@Generable\nstruct ContentTaggingResult {\n    @Guide(description: \"Short topic tags for the note\")\n    var topics: [String]\n\n    @Guide(description: \"Dominant sentiment\")\n    var sentiment: String\n}\n\nfunc tagNote(_ text: String) async throws -> ContentTaggingResult {\n    let general = SystemLanguageModel.default\n    guard general.availability == .available else {\n        throw TagError.modelUnavailable\n    }\n    let model = SystemLanguageModel(useCase: .contentTagging)\n    let session = LanguageModelSession(\n        model: model,\n        instructions: \"Tag topics and sentiment. Do not invent facts.\"\n    )\n    return try await session.respond(\n        to: text,\n        generating: ContentTaggingResult.self\n    ).content\n}\n\nenum TagError: Error {\n    case modelUnavailable\n}"
   },
   {
     "ruleId": "dynamic-disambiguate-skills",
@@ -308,6 +418,28 @@
     "code": "import FoundationModels\nimport Observation\n\nenum TripPhase {\n    case research, book\n}\n\n@Observable\nfinal class TripOrchestrator {\n    var phase: TripPhase = .research\n}\n\nstruct DestinationSearchTool: Tool {\n    let name = \"searchDestinations\"\n    let description = \"Search destination ideas.\"\n\n    @Generable\n    struct Arguments {\n        var query: String\n    }\n\n    func call(arguments: Arguments) async throws -> String {\n        \"Results for \\(arguments.query)\"\n    }\n}\n\nstruct BookHotelTool: Tool {\n    let name = \"bookHotel\"\n    let description = \"Book a hotel only when confirmationToken is present.\"\n\n    @Generable\n    struct Arguments {\n        var hotelID: String\n        var confirmationToken: String\n    }\n\n    func call(arguments: Arguments) async throws -> String {\n        guard !arguments.confirmationToken.isEmpty else {\n            return \"Not booked: confirmation required in the app UI first.\"\n        }\n        return \"Booked \\(arguments.hotelID)\"\n    }\n}\n\nstruct TripPlannerProfile: LanguageModelSession.DynamicProfile {\n    var orchestrator: TripOrchestrator\n\n    var body: some LanguageModelSession.DynamicProfile {\n        switch orchestrator.phase {\n        case .research:\n            Profile {\n                Instructions(\"Research only. Do not book.\")\n                DestinationSearchTool()\n            }\n        case .book:\n            Profile {\n                Instructions(\"Book only after the traveler confirmed in the app.\")\n                BookHotelTool()\n            }\n            .temperature(0.2)\n        }\n    }\n}\n\n// OS 27+ only — gate callers with #available or a 27.0 deployment target.\nlet orchestrator = TripOrchestrator()\nlet session = LanguageModelSession(profile: TripPlannerProfile(orchestrator: orchestrator))\n// Later, keep the same session: orchestrator.phase = .book\n// The next respond/streamResponse re-evaluates body with the book Profile."
   },
   {
+    "ruleId": "dynamic-language-model-protocol",
+    "ruleNumber": "7.3",
+    "ruleTitle": "Use LanguageModel Protocol for Custom Model Providers",
+    "section": "Dynamic Profiles and Skills API",
+    "impact": "MEDIUM",
+    "type": "bad",
+    "language": "swift",
+    "description": "bypass the framework with a one-off HTTP client",
+    "code": "import Foundation\n\nfunc chatWithVendor(_ prompt: String) async throws -> String {\n    // Invented vendor REST client used as if it were Foundation Models\n    var request = URLRequest(url: URL(string: \"https://vendor.example/v1/chat\")!)\n    request.httpMethod = \"POST\"\n    request.httpBody = Data(\"{\\\"prompt\\\":\\\"\\(prompt)\\\"}\".utf8)\n    let (data, _) = try await URLSession.shared.data(for: request)\n    return String(decoding: data, as: UTF8.self)\n}"
+  },
+  {
+    "ruleId": "dynamic-language-model-protocol",
+    "ruleNumber": "7.3",
+    "ruleTitle": "Use LanguageModel Protocol for Custom Model Providers",
+    "section": "Dynamic Profiles and Skills API",
+    "impact": "MEDIUM",
+    "type": "good",
+    "language": "swift",
+    "description": "session backed by a LanguageModel-conforming provider",
+    "code": "import FoundationModels\n\nprotocol TripModelFactory: Sendable {\n    @available(iOS 27.0, macOS 27.0, visionOS 27.0, *)\n    func makeModel() throws -> any LanguageModel\n}\n\n@available(iOS 27.0, macOS 27.0, visionOS 27.0, *)\nfunc makePlannerSession(factory: TripModelFactory?) throws -> LanguageModelSession {\n    if let factory {\n        let model = try factory.makeModel()\n        return LanguageModelSession(\n            model: model,\n            instructions: \"You are a concise trip planner.\"\n        )\n    }\n    return LanguageModelSession(\n        instructions: \"You are a concise trip planner.\"\n    )\n}"
+  },
+  {
     "ruleId": "intent-app-skills-bundle",
     "ruleNumber": "8.1",
     "ruleTitle": "Expose Siri Workflows with App Intents Skills Bundles",
@@ -347,9 +479,9 @@
     "section": "Evaluation and Tooling",
     "impact": "HIGH",
     "type": "good",
-    "language": "text",
-    "description": "pre-release evaluation gate",
-    "code": "Before release / after profile or tool changes:\n1. Add scenarios per phase (research / plan / book) with fixed traveler inputs.\n2. Assert structural invariants in code-based evaluators\n   (e.g. booking tools not called in research; required tools called when dates present).\n3. Use documented Evaluations APIs (see ToolCallEvaluator / evaluating-prompts articles)\n   under Xcode 27+; record pass/fail in CI or a release checklist.\n4. Only then ship Dynamic Profile / prompt changes."
+    "language": "swift",
+    "description": "test-target Swift sketch + release gate",
+    "code": "import FoundationModels\nimport Testing\n\n// Place this in an Evaluations / unit-test target (Xcode 27+), not the app target.\n@available(iOS 27.0, macOS 27.0, *)\nstruct BookingPhaseEvaluations {\n    @Test\n    func researchPhaseDoesNotBook() async throws {\n        // Prefer documented Evaluations / ToolCallEvaluator APIs when available.\n        let session = LanguageModelSession(\n            instructions: \"Research only. Do not book.\"\n        )\n        let response = try await session.respond(to: \"Weekend ideas in Lisbon\")\n        #expect(!response.content.lowercased().contains(\"booked\"))\n    }\n}"
   },
   {
     "ruleId": "eval-fm-cli-prototype",

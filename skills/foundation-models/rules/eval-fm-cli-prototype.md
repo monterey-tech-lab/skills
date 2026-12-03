@@ -9,7 +9,7 @@ tags: eval, fm, CLI, macOS27
 
 **Impact: MEDIUM (iterates on prompts without rebuilding the app)**
 
-macOS 27 includes the `fm` CLI (`fm respond`, `fm chat`, schema helpers). Prototype prompts and schemas on the Mac, then lock winners into `LanguageModelSession` instructions / Generable types / Evaluations. Default is on-device; PCC via documented model flags when entitled. Do not treat `fm` as a substitute for in-app availability UI on iPhone.
+macOS 27 includes the `fm` CLI (`fm respond`, `fm chat`, schema helpers). Prototype prompts and schemas on the Mac, then lock winners into `LanguageModelSession` instructions / Generable types / Evaluations. Default is on-device; PCC via documented model flags when entitled. Do not treat `fm` as a substitute for in-app availability UI on iPhone. Confirm flags with `fm --help` for your OS build—there is no documented `sudo fm license` prerequisite in Apple’s WWDC26 fm session.
 
 **Incorrect (only tune prompts inside App Store builds):**
 

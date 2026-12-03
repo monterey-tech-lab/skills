@@ -2,14 +2,14 @@
 title: Require Private Cloud Compute Entitlement Before PCC
 impact: CRITICAL
 impactDescription: avoids fatal first prompts and quota failures on PCC models
-tags: session, PCC, entitlement, PrivateCloudCompute
+tags: session, PCC, entitlement, PrivateCloudCompute, iOS26
 ---
 
 ## Require Private Cloud Compute Entitlement Before PCC
 
 **Impact: CRITICAL (avoids fatal first prompts and quota failures on PCC models)**
 
-Private Cloud Compute (`PrivateCloudComputeLanguageModel`) requires the `com.apple.developer.private-cloud-compute` entitlement. Creating a PCC model without the entitlement may only log a warning; the **first prompt** can **fatal**. Availability is not permission. Also check quota (`quotaUsage.isLimitReached` or the current detecting-available quota API) before prompting. Default to on-device `SystemLanguageModel`; escalate to PCC only when entitled, available, and under quota.
+Private Cloud Compute (`PrivateCloudComputeLanguageModel`) requires the `com.apple.developer.private-cloud-compute` entitlement. Creating a PCC model without the entitlement may only log a warning; the **first prompt** can **fatal**. Availability is not permission. After entitlement, check `availability` and `quotaUsage.isLimitReached` before prompting. Default to on-device `SystemLanguageModel`; escalate to PCC only when entitled, available, and under quota.
 
 **Incorrect (prompt PCC without entitlement or quota check):**
 
@@ -26,18 +26,38 @@ let response = try await session.respond(to: longPrompt) // may fatal without en
 ```swift
 import FoundationModels
 
-func makeSession(preferCloud: Bool, hasPCCEntitlement: Bool) -> LanguageModelSession {
+enum SessionChoice {
+    case onDevice(LanguageModelSession)
+    case privateCloud(LanguageModelSession)
+    case unavailable(String)
+}
+
+func makeSession(preferCloud: Bool, hasPCCEntitlement: Bool) -> SessionChoice {
     if preferCloud, hasPCCEntitlement {
         let cloud = PrivateCloudComputeLanguageModel()
-        // Confirm PCC availability and that quota is not exhausted via
-        // detecting-available APIs (e.g. quotaUsage.isLimitReached) before prompting.
-        return LanguageModelSession(
-            model: cloud,
-            instructions: "You handle longer research prompts within quota."
-        )
+        switch cloud.availability {
+        case .available:
+            if cloud.quotaUsage.isLimitReached {
+                return .unavailable("Private Cloud Compute daily quota is exhausted. Try again after reset.")
+            }
+            return .privateCloud(
+                LanguageModelSession(
+                    model: cloud,
+                    instructions: "You handle longer research prompts within quota."
+                )
+            )
+        case .unavailable(.deviceNotEligible):
+            return .unavailable("This device cannot use Private Cloud Compute.")
+        case .unavailable(.systemNotReady):
+            return .unavailable("Private Cloud Compute is not ready yet. Try again shortly.")
+        case .unavailable:
+            return .unavailable("Private Cloud Compute is unavailable.")
+        }
     }
-    return LanguageModelSession(
-        instructions: "You are a concise on-device assistant."
+    return .onDevice(
+        LanguageModelSession(
+            instructions: "You are a concise on-device assistant."
+        )
     )
 }
 ```

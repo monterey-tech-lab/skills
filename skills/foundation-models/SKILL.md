@@ -1,6 +1,6 @@
 ---
 name: foundation-models
-description: Implements Apple on-device and Private Cloud Compute generative features in Swift with the Foundation Models framework—LanguageModelSession, availability fallbacks, prompting, @Generable guided generation, Tool calling, streaming, Dynamic Profiles, App Intents app skills, Evaluations, and the fm CLI. Use when building or reviewing FoundationModels code, SystemLanguageModel availability, LanguageModelSession, @Generable or @Guide, Foundation Models tools or streamResponse, Dynamic Profiles, App Intents Skills.skillsbundle, fm CLI prototyping, or Evaluations for Apple Intelligence features—not for classic Foundation FileManager/URLSession, OpenAI/Anthropic SDKs, general Swift 6 (use swift), or coding-agent MCP hygiene (use ai-security or mcp).
+description: Implements Apple on-device and Private Cloud Compute generative features in Swift with the Foundation Models framework—LanguageModelSession, availability fallbacks, LanguageModelError recovery, context window tokenCount/condensing, prompting, @Generable guided generation, Tool calling, streamResponse snapshots, image Attachment/vision, GenerationOptions, content tagging, Dynamic Profiles, LanguageModel providers, App Intents app skills, Evaluations, and the fm CLI. Use when building or reviewing FoundationModels code, SystemLanguageModel availability, LanguageModelSession, @Generable or @Guide, Foundation Models tools or streamResponse, Attachment vision prompts, contextSize or tokenCount, Dynamic Profiles, App Intents Skills.skillsbundle, fm CLI prototyping, or Evaluations for Apple Intelligence features—not for classic Foundation FileManager/URLSession, OpenAI/Anthropic SDKs, general Swift 6 (use swift), or coding-agent MCP hygiene (use ai-security or mcp).
 license: MIT
 metadata:
   author: monterey-tech-lab
@@ -9,29 +9,30 @@ metadata:
 
 # Foundation Models
 
-Production rules for Apple’s **FoundationModels** framework (on-device AFM and Private Cloud Compute) in Swift apps. Baseline: **iOS/macOS 26.0+** for core APIs; **OS 27.0+ / Xcode 27+** for Dynamic Profiles depth, Evaluations, and the `fm` CLI on macOS 27. Complements `swift` (concurrency, SwiftUI architecture). Not classic Foundation (`URLSession`/`FileManager`) and not third-party cloud LLM SDKs.
+Production rules for Apple’s **FoundationModels** framework (on-device AFM and Private Cloud Compute) in Swift apps. Baseline: **iOS/macOS 26.0+** for core APIs; **OS 27.0+ / Xcode 27+** for Dynamic Profiles depth, Evaluations, vision attachments, `LanguageModelError`, and the `fm` CLI on macOS 27. Complements `swift` (concurrency, SwiftUI architecture). Not classic Foundation (`URLSession`/`FileManager`) and not third-party cloud LLM SDKs.
 
 ## Core Principle
 
-Treat the on-device model as a **small, typed co-processor**: check availability, one request at a time, put structure in `@Generable` and facts in `Tool`s, keep secrets and authorization in app code. Prefer looking up unfamiliar symbols in Apple documentation (and [apple/foundation-models-utilities](https://github.com/apple/foundation-models-utilities) for the experimental package) over inventing initializers.
+Treat the on-device model as a **small, typed co-processor**: check availability, one request at a time (cancel-and-replace), put structure in `@Generable` and facts in `Tool`s, manage context with `tokenCount` / condensation, recover via typed errors, keep secrets and authorization in app code. Prefer looking up unfamiliar symbols in Apple documentation (and [apple/foundation-models-utilities](https://github.com/apple/foundation-models-utilities) for the experimental package) over inventing initializers.
 
 | Need | Default | Escape hatch |
 |---|---|---|
 | Output shape | `@Generable` + `respond(to:generating:)` | Free-text only for prose UX, then still validate |
 | Live facts / side effects | `Tool` with app-owned authority | Disallow tools (`toolCallingMode: .disallowed`) for pure generation |
-| UI updates while generating | `streamResponse` → `PartiallyGenerated` snapshots | Non-streaming `respond` for background / rate-limit sensitive work |
+| UI updates while generating | `streamResponse` → assign `partial.content` snapshots | Non-streaming `respond` for background / rate-limit sensitive work |
+| Context pressure | `tokenCount(for:)` + condense / new session | Split work across multiple sessions |
 | Mid-session behavior change (OS 27+) | Dynamic Profiles | New session when transcript should not carry over |
 | Siri multi-step (OS 27+) | App Intents + `Skills.skillsbundle` | In-app session only if Siri is out of scope |
 
 ## Implementation checklist
 
-Follow the ordered checklist in `recipe-availability-to-tool` (availability → session → Generable → prewarm/schema → stream/respond → tools → single-flight). For OS 27+ Profiles, app skills, Evaluations, or `fm`, also satisfy the matching `dynamic-` / `intent-` / `eval-` rules.
+Follow the ordered checklist in `recipe-availability-to-tool` (availability → session → Generable → prewarm/schema → stream/respond → tools → single-flight → errors/context). For OS 27+ Profiles, vision, app skills, Evaluations, or `fm`, also satisfy the matching `dynamic-` / `stream-` / `intent-` / `eval-` rules.
 
 **Completion criterion:** the recipe checklist (and any OS 27 branches you touch) pass, and no CRITICAL rule from sections 1–5 is violated.
 
 ## Out of Scope
 
-Classic Foundation networking/files; HIG layout; OpenAI/Anthropic SDKs; general Swift 6/`swift` rules; coding-agent MCP/allow-list (`ai-security`, `mcp`); inventing utilities-package symbol details without reading the package.
+Classic Foundation networking/files; HIG layout; OpenAI/Anthropic SDKs; general Swift 6/`swift` rules; coding-agent MCP/allow-list (`ai-security`, `mcp`); inventing utilities-package symbol details without reading the package; custom adapter training for OS 27+ (toolkit ends at 26.0.0).
 
 ## Rule Categories by Priority
 
@@ -51,18 +52,21 @@ Classic Foundation networking/files; HIG layout; OpenAI/Anthropic SDKs; general 
 
 <!-- quick-reference:start (generated by `npm run build`, do not edit) -->
 
-17 rules in 9 sections. Read `rules/<rule-id>.md` for the full rule with incorrect and correct examples.
+23 rules in 9 sections. Read `rules/<rule-id>.md` for the full rule with incorrect and correct examples.
 
 ### 1. Availability and Session Setup (CRITICAL)
 
 - `session-check-availability` - Gate Generation on SystemLanguageModel Availability
+- `session-handle-errors` - Handle LanguageModelError with GenerationError Fallback
 - `session-single-flight` - One Generation at a Time with isResponding
 - `session-instructions-not-secrets` - Put Role in Instructions Never Secrets in Prompts
 - `session-pcc-entitlement` - Require Private Cloud Compute Entitlement Before PCC
+- `session-generation-options` - Set GenerationOptions Sampling Temperature and Token Limits
 
 ### 2. Prompting On-Device Models (HIGH)
 
 - `prompt-concise-on-device` - Keep On-Device Prompts Short and Single-Task
+- `prompt-manage-context-window` - Manage Context with tokenCount and Transcript Condensing
 
 ### 3. Guided Generation (CRITICAL)
 
@@ -76,17 +80,20 @@ Classic Foundation networking/files; HIG layout; OpenAI/Anthropic SDKs; general 
 
 ### 5. Streaming and UI (CRITICAL)
 
+- `stream-image-attachment` - Attach Images Only When Vision Capability Is Available
 - `stream-partially-generated` - Stream PartiallyGenerated Snapshots Not Token Deltas
 
 ### 6. Real Product Recipes (HIGH)
 
 - `recipe-availability-to-tool` - Follow Availability Generable Stream Tool Recipe
 - `recipe-capability-fit` - Match Tasks to On-Device Strengths
+- `recipe-content-tagging-no-adapters` - Prefer Content Tagging Use Case Over Obsolete Adapters
 
 ### 7. Dynamic Profiles and Skills API (HIGH)
 
 - `dynamic-disambiguate-skills` - Disambiguate Three Different Skills Concepts
 - `dynamic-profiles-mid-session` - Swap Behavior Mid-Session with Dynamic Profiles
+- `dynamic-language-model-protocol` - Use LanguageModel Protocol for Custom Model Providers
 
 ### 8. App Intents System Skills (HIGH)
 

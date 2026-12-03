@@ -9,6 +9,8 @@
   { "query": "Run fm respond on macOS 27 to prototype a Foundation Models prompt before wiring LanguageModelSession.", "should_trigger": true },
   { "query": "Evaluate our tool-calling prompts with the Evaluations framework / ToolCallEvaluator before shipping.", "should_trigger": true },
   { "query": "Private Cloud Compute LanguageModel with the entitlement—when should we leave the on-device SystemLanguageModel?", "should_trigger": true },
+  { "query": "Handle LanguageModelError contextSizeExceeded and condense the transcript with tokenCount.", "should_trigger": true },
+  { "query": "Attach an image with Attachment and check vision capability on SystemLanguageModel for OS 27.", "should_trigger": true },
   { "query": "Use FileManager and URLSession from the Foundation framework to download and cache JSON config files.", "should_trigger": false },
   { "query": "Integrate the OpenAI Swift SDK and call chat.completions with our server API key.", "should_trigger": false },
   { "query": "Fix this Swift 6 Sendable error on an actor-isolated view model—no generative AI involved.", "should_trigger": false },

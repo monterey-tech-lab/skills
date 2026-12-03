@@ -32,7 +32,8 @@ let response = try await session.respond(to: prompt)
 import FoundationModels
 
 let model = SystemLanguageModel.default
-// Use model.contextSize / variant from detecting-available docs when trimming input.
+let trimmedNotes = "Kyoto, 3 days, mid budget"
+// Use model.contextSize / variant; for tokenCount and condensation see prompt-manage-context-window.
 let session = LanguageModelSession(
     instructions: "Extract destination, dates, and budget as short phrases only."
 )

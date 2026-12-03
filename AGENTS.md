@@ -15,7 +15,8 @@ A collection of Agent Skills published as `monterey-tech-lab/skills` and install
 | `npm run test:harness` | Self-test of the hooks, validator and scaffolder |
 | `npm run check` | Build check + validate + harness self-test (run before committing; CI and the Cursor stop hook run it) |
 | `npm run new-skill -- <name> --type=simple\|rules` | Scaffolds a skill and its evals from `.cursor/templates/` |
-| `cd validation/SwiftSkillValidation && swift build && swift test` | Compiles and tests the Swift examples (macOS, Xcode 26+) |
+| `cd validation/SwiftSkillValidation && swift build && swift test` | Compiles and tests the Swift skill examples (macOS, Xcode 26+) |
+| `cd validation/FoundationModelsSkillValidation && swift build && swift test` | Compiles foundation-models Correct examples (macOS, Xcode 26+, FoundationModels) |
 
 There are no npm dependencies; scripts use the Node.js 20+ standard library only.
 

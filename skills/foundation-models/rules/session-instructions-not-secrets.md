@@ -30,6 +30,7 @@ let response = try await session.respond(to: "Summarize this note.")
 ```swift
 import FoundationModels
 
+let userNoteText = "Walked the waterfront; quiet cafe near the ferry."
 let session = LanguageModelSession(
     instructions: """
         You are a concise note summarizer for a journaling app. \

@@ -2,14 +2,14 @@
 title: One Generation at a Time with isResponding
 impact: CRITICAL
 impactDescription: avoids concurrent-request errors and overlapping spinners
-tags: session, isResponding, concurrency, SwiftUI
+tags: session, isResponding, concurrency, SwiftUI, iOS26
 ---
 
 ## One Generation at a Time with isResponding
 
 **Impact: CRITICAL (avoids concurrent-request errors and overlapping spinners)**
 
-A `LanguageModelSession` accepts one request at a time. Concurrent `respond` / `streamResponse` calls error. Gate on `session.isResponding`, cancel the previous SwiftUI task, and prefer a single `.task` or button entry point over stacked `onAppear` + `onChange` + button fires.
+A `LanguageModelSession` accepts one request at a time. Concurrent `respond` / `streamResponse` calls error. Prefer **cancel-and-replace**: cancel the previous in-flight `Task` before starting a new one, then rely on `session.isResponding` (and a disabled Generate control) so the session never runs two requests. Prefer a single `.task` or button entry point over stacked `onAppear` + `onChange` + button fires.
 
 **Incorrect (three overlapping respond calls):**
 
@@ -44,7 +44,7 @@ struct PlannerView: View {
 }
 ```
 
-**Correct (guard isResponding; cancel prior task):**
+**Correct (cancel prior task, then start one new request):**
 
 ```swift
 import FoundationModels
@@ -58,7 +58,8 @@ final class PlannerModel {
     private var inFlight: Task<Void, Never>?
 
     func generate(_ prompt: String) {
-        guard !session.isResponding else { return }
+        // Cancel-and-replace: stop the previous Task first.
+        // Do not `guard !session.isResponding` here—that would block cancel.
         inFlight?.cancel()
         inFlight = Task {
             do {
@@ -95,6 +96,8 @@ struct PlannerView: View {
     }
 }
 ```
+
+Escape hatch: if the product must ignore new taps while generating (no replace), keep the disabled button and skip starting a new Task—still never fire overlapping `respond` calls.
 
 Pair with `session-check-availability` so you never start generation when the model is unavailable.
 
