@@ -18,7 +18,7 @@ The section ID (in parentheses) is the filename prefix used to group rules.
 ## 3. Prompt and Tool Context (context)
 
 **Impact:** CRITICAL
-**Description:** Untrusted issues, web pages, repos, and MCP tools can inject instructions. Delimit data from policy; allow-list and pin MCP servers.
+**Description:** Untrusted issues, web pages, repos, MCP tools, and cryptanalysis headlines can inject instructions. Delimit data from policy; allow-list and pin MCP servers; confirm primary sources before an agent changes cryptography.
 
 ## 4. Agentic Execution Boundaries (agent)
 

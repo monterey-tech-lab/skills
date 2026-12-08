@@ -8,7 +8,7 @@
     "type": "bad",
     "language": "typescript",
     "description": "broad roles and leftover debug routes",
-    "code": "app.use('/debug', debugRouter); // left enabled in production\nconst dbUrl = process.env.DATABASE_URL; // app uses superuser connection\nawait iam.attachPolicy(role, 'arn:aws:iam::aws:policy/AdministratorAccess');"
+    "code": "app.use('/debug', debugRouter); // left enabled in production\nconst dbUrl = process.env.DATABASE_URL; // app uses superuser connection\nawait iam.send(new AttachRolePolicyCommand({\n  RoleName: roleName,\n  PolicyArn: 'arn:aws:iam::aws:policy/AdministratorAccess',\n}));"
   },
   {
     "ruleId": "design-least-privilege-surface",
@@ -19,7 +19,7 @@
     "type": "good",
     "language": "typescript",
     "description": "narrow roles, no debug in prod",
-    "code": "if (process.env.NODE_ENV !== 'production') {\n  app.use('/debug', debugRouter);\n}\n// App connects as role `app_rw` without BYPASSRLS; migrations use a separate migrator role.\nawait iam.attachInlinePolicy(role, {\n  Effect: 'Allow',\n  Action: ['s3:PutObject', 's3:GetObject'],\n  Resource: `arn:aws:s3:::${bucket}/uploads/${tenantId}/*`,\n});"
+    "code": "if (process.env.NODE_ENV !== 'production') {\n  app.use('/debug', debugRouter);\n}\n// App connects as role `app_rw` without BYPASSRLS; migrations use a separate migrator role.\nawait iam.send(new PutRolePolicyCommand({\n  RoleName: roleName,\n  PolicyName: 'tenant-uploads',\n  PolicyDocument: JSON.stringify({\n    Version: '2012-10-17',\n    Statement: [{\n      Effect: 'Allow',\n      Action: ['s3:PutObject', 's3:GetObject'],\n      Resource: `arn:aws:s3:::${bucket}/uploads/${tenantId}/*`,\n    }],\n  }),\n}));"
   },
   {
     "ruleId": "design-threat-model-stride",
@@ -41,7 +41,7 @@
     "type": "good",
     "language": "typescript",
     "description": "STRIDE notes then controls",
-    "code": "// STRIDE for impersonation (summary kept with the change):\n// S: forged admin session → requireAdmin + step-up MFA\n// T: swap userId → authorize target in same org; bind action to request id\n// R: deniable support access → immutable audit (actor, target, reason, ticket)\n// I: PII over support channel → minimize fields returned\n// D: mass impersonation → rate limit + kill switch\n// E: support → tenant admin → break-glass role, time-boxed grant\n\napp.post('/admin/impersonate/:userId', requireAdmin, requireStepUpMfa, async (req, res) => {\n  const target = await users.findInActorScope(req.actor, req.params.userId);\n  if (!target) return res.status(404).end();\n  await audit.append({\n    type: 'impersonation.start',\n    actorId: req.actor.id,\n    targetId: target.id,\n    reason: req.body.reason,\n    ticket: req.body.ticket,\n  });\n  req.session.impersonatingUserId = target.id;\n  req.session.impersonationExpiresAt = Date.now() + 15 * 60_000;\n  res.json({ ok: true });\n});"
+    "code": "// STRIDE for impersonation (summary kept with the change):\n// S: forged admin session → requireAdmin + step-up MFA\n// T: swap userId → authorize target in the same tenant; bind action to request id\n// R: deniable support access → immutable audit (actor, target, reason, ticket)\n// I: PII over support channel → minimize fields returned\n// D: mass impersonation → rate limit + kill switch\n// E: support → tenant admin → break-glass role, time-boxed grant\n\napp.post('/admin/impersonate/:userId', requireAdmin, requireStepUpMfa, async (req, res) => {\n  const target = await users.findInActorScope(req.actor, req.params.userId);\n  if (!target) return res.status(404).end();\n  await audit.append({\n    type: 'impersonation.start',\n    actorId: req.actor.id,\n    targetId: target.id,\n    reason: req.body.reason,\n    ticket: req.body.ticket,\n  });\n  req.session.impersonatingUserId = target.id;\n  req.session.impersonationExpiresAt = Date.now() + 15 * 60_000;\n  res.json({ ok: true });\n});"
   },
   {
     "ruleId": "authz-object-level-idor",
@@ -194,8 +194,8 @@
     "impact": "HIGH",
     "type": "good",
     "language": "typescript",
-    "description": "external IdP with OIDC, local sessions unchanged",
-    "code": "// Browser completes OIDC against the IdP; app stores a local session mapped to tenant membership.\napp.get('/auth/callback', async (req, res) => {\n  const profile = await oidc.exchange(req.query.code);\n  const user = await users.linkFederatedIdentity(profile);\n  await sessions.create(res, user);\n  res.redirect('/app');\n});"
+    "description": "OIDC callback checks state, PKCE, and nonce",
+    "code": "// Browser completes OIDC against the IdP; app stores a local session mapped to tenant membership.\napp.get('/auth/callback', async (req, res) => {\n  const pending = await oidc.readPending(req); // code_verifier + expected state/nonce, set at /auth/start\n  if (!pending || req.query.state !== pending.state) {\n    return res.status(400).end();\n  }\n  const profile = await oidc.exchange({\n    code: req.query.code,\n    codeVerifier: pending.codeVerifier, // PKCE for all client types (OWASP OAuth 2.0 / RFC 9700)\n    redirectUri: pending.redirectUri,\n  });\n  if (profile.nonce !== pending.nonce) return res.status(400).end();\n  const user = await users.linkFederatedIdentity(profile);\n  await sessions.create(res, user);\n  res.redirect('/app');\n});"
   },
   {
     "ruleId": "authn-sessions-cookies-jwt",
@@ -216,8 +216,8 @@
     "impact": "CRITICAL",
     "type": "good",
     "language": "typescript",
-    "description": "server session cookie + terminate path",
-    "code": "res.cookie('session', opaqueToken, {\n  httpOnly: true,\n  secure: true,\n  sameSite: 'lax',\n  path: '/',\n  maxAge: 12 * 60 * 60 * 1000,\n});\n\nasync function terminateEmployee(userId: string) {\n  await db.users.update(userId, { disabledAt: new Date() });\n  await sessions.revokeAllForUser(userId);\n  await refreshTokens.revokeAllForUser(userId);\n}"
+    "description": "server session cookie + CSRF + terminate path",
+    "code": "res.cookie('session', opaqueToken, {\n  httpOnly: true,\n  secure: true,\n  sameSite: 'lax',\n  path: '/',\n  maxAge: 12 * 60 * 60 * 1000,\n});\n\nfunction requireCsrf(req, res, next) {\n  const token = req.get('X-CSRF-Token');\n  if (!token || token !== req.ctx.csrfToken) return res.status(403).end();\n  next();\n}\n\napp.post('/api/charges', requireAuth, requireCsrf, createCharge);\n\nasync function terminateEmployee(userId: string) {\n  await db.users.update(userId, { disabledAt: new Date() });\n  await sessions.revokeAllForUser(userId);\n  await refreshTokens.revokeAllForUser(userId);\n}"
   },
   {
     "ruleId": "coding-injection-safe-queries",
@@ -283,7 +283,7 @@
     "type": "good",
     "language": "yaml",
     "description": "secret manager + scanner",
-    "code": "# CI: inject secrets; never commit them\n# - uses: google-github-actions/auth / aws-actions / Doppler / Vault\n# Pre-commit + CI:\n# - gitleaks detect --source . --verbose\n#\n# App reads process.env populated by the platform; rotate any key that ever touched git."
+    "code": "# .pre-commit-config.yaml\nrepos:\n  - repo: https://github.com/gitleaks/gitleaks\n    rev: v8.30.1\n    hooks:\n      - id: gitleaks\n\n# CI merge gate (same scanner, fail the PR):\n# gitleaks detect --source . --verbose --redact --exit-code 1"
   },
   {
     "ruleId": "data-encrypt-and-redact-pii",
@@ -304,12 +304,166 @@
     "impact": "HIGH",
     "type": "good",
     "language": "typescript",
-    "description": "TLS + allow-listed structured logs",
-    "code": "app.use(helmet.hsts({ maxAge: 31536000, includeSubDomains: true }));\n\nlogger.info({\n  requestId: req.id,\n  route: req.path,\n  userId: req.ctx?.userId,\n  // never: password, authorization, cookie, cardNumber, ssn\n});"
+    "description": "TLS bind or HTTPS redirect + allow-listed structured logs",
+    "code": "import { createServer } from 'node:https';\nimport { readFileSync } from 'node:fs';\n\ncreateServer(\n  { key: readFileSync(process.env.TLS_KEY_PATH), cert: readFileSync(process.env.TLS_CERT_PATH) },\n  app,\n).listen(443);\n\napp.use((req, res, next) => {\n  if (!req.secure && req.get('x-forwarded-proto') !== 'https') {\n    return res.redirect(301, `https://${req.hostname}${req.originalUrl}`);\n  }\n  next();\n});\napp.use(helmet.hsts({ maxAge: 31536000, includeSubDomains: true }));\n\napp.use((req, _res, next) => {\n  logger.info({\n    requestId: req.id,\n    route: req.path,\n    userId: req.ctx?.userId,\n    // never: password, authorization, cookie, cardNumber, ssn\n  });\n  next();\n});"
+  },
+  {
+    "ruleId": "crypto-do-not-pause-pqc",
+    "ruleNumber": "8.1",
+    "ruleTitle": "Do Not Pause PQC After Theoretical Cryptanalysis",
+    "section": "Cryptography and Post-Quantum Migration",
+    "impact": "HIGH",
+    "type": "bad",
+    "language": "text",
+    "description": "rollback to classical-only TLS",
+    "code": "Decision: Anthropic broke ML-KEM. Disable hybrid TLS. Stay on RSA and P-256 until a safer standard exists."
+  },
+  {
+    "ruleId": "crypto-do-not-pause-pqc",
+    "ruleNumber": "8.1",
+    "ruleTitle": "Do Not Pause PQC After Theoretical Cryptanalysis",
+    "section": "Cryptography and Post-Quantum Migration",
+    "impact": "HIGH",
+    "type": "good",
+    "language": "typescript",
+    "description": "keep FIPS 203/204 and hybrid TLS",
+    "code": "const migration = {\n  pausePqc: false,\n  keepKem: 'ML-KEM-768',\n  tlsGroups: 'X25519MLKEM768:X25519',\n  next: ['inventory long-lived confidentiality', 'replace remaining classical-only key exchange'],\n};"
+  },
+  {
+    "ruleId": "crypto-cert-chain-and-roots",
+    "ruleNumber": "8.2",
+    "ruleTitle": "Inventory Certificate Chains and Firmware Roots",
+    "section": "Cryptography and Post-Quantum Migration",
+    "impact": "HIGH",
+    "type": "bad",
+    "language": "text",
+    "description": "check only the leaf key",
+    "code": "Leaf cert: ECDSA P-256\nChain: Intermediate CA also ECDSA P-256\nAction: leave the chain; \"P-256 leaves are still allowed\""
+  },
+  {
+    "ruleId": "crypto-cert-chain-and-roots",
+    "ruleNumber": "8.2",
+    "ruleTitle": "Inventory Certificate Chains and Firmware Roots",
+    "section": "Cryptography and Post-Quantum Migration",
+    "impact": "HIGH",
+    "type": "good",
+    "language": "typescript",
+    "description": "walk the chain and record procurement roots",
+    "code": "type CertHop = { subject: string; algorithm: string; role: 'leaf' | 'ca' };\n\nfunction chainNeedsReplacement(hops: CertHop[]): boolean {\n  return hops.some((hop) => hop.role === 'ca' && hop.algorithm === 'ECDSA-P-256');\n}\n\nconst procurement = {\n  firmwareSigningUpgradeable: true,\n  rootOfTrustUpdatable: true,\n};"
+  },
+  {
+    "ruleId": "crypto-inventory-before-migration",
+    "ruleNumber": "8.3",
+    "ruleTitle": "Inventory Cryptography Before Migration",
+    "section": "Cryptography and Post-Quantum Migration",
+    "impact": "HIGH",
+    "type": "bad",
+    "language": "typescript",
+    "description": "skip inventory, guess from one config",
+    "code": "// Assume the public API already uses hybrid TLS without reading the TLS config.\napp.listen(443);"
+  },
+  {
+    "ruleId": "crypto-inventory-before-migration",
+    "ruleNumber": "8.3",
+    "ruleTitle": "Inventory Cryptography Before Migration",
+    "section": "Cryptography and Post-Quantum Migration",
+    "impact": "HIGH",
+    "type": "good",
+    "language": "typescript",
+    "description": "record algorithms, sizes, and owners",
+    "code": "type CryptoAsset = {\n  surface: 'tls' | 'ssh' | 'vpn' | 'pki' | 'code-signing' | 'firmware' | 'identity';\n  algorithm: string;\n  keyBitsOrSet: string;\n  confidentialityYears: number;\n  owner: string;\n};\n\nconst inventory: CryptoAsset[] = [\n  { surface: 'tls', algorithm: 'X25519', keyBitsOrSet: '256', confidentialityYears: 10, owner: 'platform' },\n  { surface: 'pki', algorithm: 'ECDSA-P-256', keyBitsOrSet: '256', confidentialityYears: 5, owner: 'certs' },\n];"
+  },
+  {
+    "ruleId": "crypto-agility-config",
+    "ruleNumber": "8.4",
+    "ruleTitle": "Keep Algorithms in Config for Crypto-Agility",
+    "section": "Cryptography and Post-Quantum Migration",
+    "impact": "HIGH",
+    "type": "bad",
+    "language": "typescript",
+    "description": "algorithm names baked into handlers",
+    "code": "await ml_kem_768.encapsulate(peerKey);\nawait ml_dsa_65.sign(payload);"
+  },
+  {
+    "ruleId": "crypto-agility-config",
+    "ruleNumber": "8.4",
+    "ruleTitle": "Keep Algorithms in Config for Crypto-Agility",
+    "section": "Cryptography and Post-Quantum Migration",
+    "impact": "HIGH",
+    "type": "good",
+    "language": "typescript",
+    "description": "policy object loaded at boot",
+    "code": "type CryptoPolicy = {\n  kem: 'ML-KEM-768' | 'ML-KEM-1024';\n  signature: 'ML-DSA-65' | 'ML-DSA-87' | 'SLH-DSA-SHA2-128s';\n  tlsGroups: string;\n};\n\nconst policy: CryptoPolicy = loadCryptoPolicy(); // file or secret-manager config\nconst firstGroup = policy.tlsGroups.split(':')[0];\nassert(firstGroup === 'X25519MLKEM768' || firstGroup === 'SecP384r1MLKEM1024');\n// SaaS default is X25519MLKEM768 first. CNSA/NSS may start with SecP384r1MLKEM1024."
+  },
+  {
+    "ruleId": "crypto-hybrid-tls13",
+    "ruleNumber": "8.5",
+    "ruleTitle": "Prefer Hybrid TLS 1.3 Key Exchange",
+    "section": "Cryptography and Post-Quantum Migration",
+    "impact": "HIGH",
+    "type": "bad",
+    "language": "typescript",
+    "description": "classical-only groups on a public API",
+    "code": "import { createServer } from 'node:https';\n\ncreateServer({\n  key: process.env.TLS_KEY,\n  cert: process.env.TLS_CERT,\n  minVersion: 'TLSv1.2',\n  ecdhCurve: 'P-256',\n}, app);"
+  },
+  {
+    "ruleId": "crypto-hybrid-tls13",
+    "ruleNumber": "8.5",
+    "ruleTitle": "Prefer Hybrid TLS 1.3 Key Exchange",
+    "section": "Cryptography and Post-Quantum Migration",
+    "impact": "HIGH",
+    "type": "good",
+    "language": "typescript",
+    "description": "TLS 1.3 with RFC 10024 hybrid first",
+    "code": "import { createServer } from 'node:https';\n\ncreateServer({\n  key: process.env.TLS_KEY,\n  cert: process.env.TLS_CERT,\n  minVersion: 'TLSv1.3',\n  ecdhCurve: 'X25519MLKEM768:SecP256r1MLKEM768:X25519',\n}, app);"
+  },
+  {
+    "ruleId": "crypto-nist-pqc-defaults",
+    "ruleNumber": "8.6",
+    "ruleTitle": "Use NIST PQC Defaults",
+    "section": "Cryptography and Post-Quantum Migration",
+    "impact": "HIGH",
+    "type": "bad",
+    "language": "typescript",
+    "description": "draft Falcon and a custom combiner",
+    "code": "const kem = createCustomCombiner('kyber-draft', 'x25519'); // invented protocol\nconst sig = 'FALCON-512'; // not a published FIPS 206"
+  },
+  {
+    "ruleId": "crypto-nist-pqc-defaults",
+    "ruleNumber": "8.6",
+    "ruleTitle": "Use NIST PQC Defaults",
+    "section": "Cryptography and Post-Quantum Migration",
+    "impact": "HIGH",
+    "type": "good",
+    "language": "typescript",
+    "description": "published NIST primitives, SaaS default",
+    "code": "const pqcPolicy = {\n  kem: 'ML-KEM-768',\n  signature: 'ML-DSA-65',\n  hashBasedFallback: 'SLH-DSA-SHA2-128s',\n  combiner: 'tls-1.3-rfc10024', // protocol-defined hybrid, not a homemade mix\n} as const;"
+  },
+  {
+    "ruleId": "crypto-verify-primary-sources",
+    "ruleNumber": "8.7",
+    "ruleTitle": "Verify Cryptanalysis Claims Against Primary Sources",
+    "section": "Cryptography and Post-Quantum Migration",
+    "impact": "HIGH",
+    "type": "bad",
+    "language": "text",
+    "description": "treat a blog as a deployed break",
+    "code": "Blog: \"P-256 is broken and Ed25519 must be removed from every SaaS today.\"\nAgent: rewrite all certs to RSA-3072 and drop hybrid TLS."
+  },
+  {
+    "ruleId": "crypto-verify-primary-sources",
+    "ruleNumber": "8.7",
+    "ruleTitle": "Verify Cryptanalysis Claims Against Primary Sources",
+    "section": "Cryptography and Post-Quantum Migration",
+    "impact": "HIGH",
+    "type": "good",
+    "language": "typescript",
+    "description": "cite the agency statement, then apply scoped rules",
+    "code": "const claimCheck = {\n  primary: [\n    'https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security',\n    'https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities',\n  ],\n  allowedConclusions: [\n    'public agency statements named no broken algorithm; do not invent one',\n    'Chrome 2027-03-15 applies to ECDSA P-256 CA keys in the chain, not every leaf key',\n    'CNSA EdDSA inventory language is NSS-scoped, not a general SaaS rip-out order',\n  ],\n};"
   },
   {
     "ruleId": "api-abuse-rate-idempotency",
-    "ruleNumber": "8.1",
+    "ruleNumber": "9.1",
     "ruleTitle": "Rate-Limit and Require Idempotency on Side Effects",
     "section": "APIs and Abuse Resistance",
     "impact": "MEDIUM-HIGH",
@@ -320,18 +474,18 @@
   },
   {
     "ruleId": "api-abuse-rate-idempotency",
-    "ruleNumber": "8.1",
+    "ruleNumber": "9.1",
     "ruleTitle": "Rate-Limit and Require Idempotency on Side Effects",
     "section": "APIs and Abuse Resistance",
     "impact": "MEDIUM-HIGH",
     "type": "good",
     "language": "typescript",
-    "description": "idempotency key + rate limit",
-    "code": "app.post('/api/charges', requireAuth, rateLimit({ perTenant: 30, windowMs: 60_000 }), async (req, res) => {\n  const key = req.get('Idempotency-Key');\n  if (!key) return res.status(400).json({ error: 'Idempotency-Key required' });\n  const cached = await idempotency.get(req.ctx.tenantId, key);\n  if (cached) return res.status(cached.status).json(cached.body);\n  const body = await payments.charge(req.ctx, req.body, key);\n  await idempotency.put(req.ctx.tenantId, key, { status: 200, body });\n  res.json(body);\n});"
+    "description": "claim the idempotency key before charging",
+    "code": "app.post('/api/charges', requireAuth, rateLimit({ perTenant: 30, windowMs: 60_000 }), async (req, res) => {\n  const key = req.get('Idempotency-Key');\n  if (!key) return res.status(400).json({ error: 'Idempotency-Key required' });\n  // Unique (tenantId, key) claim must happen before the charge so concurrent retries cannot both pay.\n  const claimed = await idempotency.claim(req.ctx.tenantId, key);\n  if (claimed.existing) return res.status(claimed.existing.status).json(claimed.existing.body);\n  let charged = false;\n  try {\n    const body = await payments.charge(req.ctx, req.body, key);\n    charged = true;\n    await idempotency.complete(req.ctx.tenantId, key, { status: 200, body });\n    res.json(body);\n  } catch (err) {\n    if (!charged) await idempotency.release(req.ctx.tenantId, key);\n    throw err;\n  }\n});"
   },
   {
     "ruleId": "api-webhooks-and-cors",
-    "ruleNumber": "8.2",
+    "ruleNumber": "9.2",
     "ruleTitle": "Verify Webhooks and Lock CORS to the Product Origin",
     "section": "APIs and Abuse Resistance",
     "impact": "MEDIUM-HIGH",
@@ -342,18 +496,18 @@
   },
   {
     "ruleId": "api-webhooks-and-cors",
-    "ruleNumber": "8.2",
+    "ruleNumber": "9.2",
     "ruleTitle": "Verify Webhooks and Lock CORS to the Product Origin",
     "section": "APIs and Abuse Resistance",
     "impact": "MEDIUM-HIGH",
     "type": "good",
     "language": "typescript",
     "description": "signature verify; product-origin CORS only",
-    "code": "app.post('/webhooks/stripe', express.raw({ type: 'application/json' }), async (req, res) => {\n  const secret = process.env.STRIPE_WEBHOOK_SECRET;\n  if (!secret) {\n    logger.error('STRIPE_WEBHOOK_SECRET is not configured');\n    return res.sendStatus(500);\n  }\n  const signature = req.headers['stripe-signature'];\n  if (typeof signature !== 'string') return res.sendStatus(400);\n  const event = stripe.webhooks.constructEvent(req.body, signature, secret);\n  await webhooks.processOnce(event.id, () => handleStripeEvent(event));\n  res.sendStatus(200);\n});\n\napp.use('/api', cors({\n  origin: ['https://app.example.com'], // product app — not the marketing site\n  credentials: true,\n}));\napp.post('/api/charges', requireAuth, createCharge);"
+    "code": "app.post('/webhooks/stripe', express.raw({ type: 'application/json' }), async (req, res) => {\n  const secret = process.env.STRIPE_WEBHOOK_SECRET;\n  if (!secret) {\n    logger.error('STRIPE_WEBHOOK_SECRET is not configured');\n    return res.sendStatus(500);\n  }\n  const signature = req.headers['stripe-signature'];\n  if (typeof signature !== 'string') return res.sendStatus(400);\n  let event;\n  try {\n    event = stripe.webhooks.constructEvent(req.body, signature, secret);\n  } catch (err) {\n    logger.warn({ err }, 'stripe webhook signature rejected');\n    return res.sendStatus(400);\n  }\n  await webhooks.processOnce(event.id, () => handleStripeEvent(event));\n  res.sendStatus(200);\n});\n\napp.use('/api', cors({\n  origin: ['https://app.example.com'], // product origin — not the marketing site\n  credentials: true,\n}));\napp.post('/api/charges', requireAuth, createCharge);"
   },
   {
     "ruleId": "ai-llm-guardrails",
-    "ruleNumber": "9.1",
+    "ruleNumber": "10.1",
     "ruleTitle": "Isolate Prompts and Constrain LLM Tools",
     "section": "AI Feature Guardrails",
     "impact": "MEDIUM-HIGH",
@@ -364,7 +518,7 @@
   },
   {
     "ruleId": "ai-llm-guardrails",
-    "ruleNumber": "9.1",
+    "ruleNumber": "10.1",
     "ruleTitle": "Isolate Prompts and Constrain LLM Tools",
     "section": "AI Feature Guardrails",
     "impact": "MEDIUM-HIGH",
@@ -375,7 +529,7 @@
   },
   {
     "ruleId": "supply-sca-and-lockfiles",
-    "ruleNumber": "10.1",
+    "ruleNumber": "11.1",
     "ruleTitle": "Pin Dependencies and Scan for CVEs",
     "section": "Supply Chain",
     "impact": "MEDIUM",
@@ -386,18 +540,18 @@
   },
   {
     "ruleId": "supply-sca-and-lockfiles",
-    "ruleNumber": "10.1",
+    "ruleNumber": "11.1",
     "ruleTitle": "Pin Dependencies and Scan for CVEs",
     "section": "Supply Chain",
     "impact": "MEDIUM",
     "type": "good",
     "language": "yaml",
     "description": "lockfile + automated security PRs",
-    "code": "# package-lock.json / pnpm-lock.yaml committed\n# .github/dependabot.yml\nversion: 2\nupdates:\n  - package-ecosystem: npm\n    directory: /\n    schedule: { interval: weekly }\n    open-pull-requests-limit: 10"
+    "code": "# package-lock.json / pnpm-lock.yaml committed\n# .github/dependabot.yml\nversion: 2\nupdates:\n  - package-ecosystem: npm\n    directory: /\n    schedule: { interval: weekly }\n    open-pull-requests-limit: 10\n# CI release job: generate a SLSA provenance attestation for the published artifact"
   },
   {
     "ruleId": "iac-env-and-network-isolation",
-    "ruleNumber": "11.1",
+    "ruleNumber": "12.1",
     "ruleTitle": "Separate Environments and Private Data Planes",
     "section": "Infrastructure and Environments",
     "impact": "MEDIUM",
@@ -408,7 +562,7 @@
   },
   {
     "ruleId": "iac-env-and-network-isolation",
-    "ruleNumber": "11.1",
+    "ruleNumber": "12.1",
     "ruleTitle": "Separate Environments and Private Data Planes",
     "section": "Infrastructure and Environments",
     "impact": "MEDIUM",
@@ -419,7 +573,7 @@
   },
   {
     "ruleId": "ops-audit-backup-ir",
-    "ruleNumber": "12.1",
+    "ruleNumber": "13.1",
     "ruleTitle": "Audit High-Risk Events, Test Backups, Keep an IR Runbook",
     "section": "Operations and Incident Readiness",
     "impact": "MEDIUM",
@@ -430,7 +584,7 @@
   },
   {
     "ruleId": "ops-audit-backup-ir",
-    "ruleNumber": "12.1",
+    "ruleNumber": "13.1",
     "ruleTitle": "Audit High-Risk Events, Test Backups, Keep an IR Runbook",
     "section": "Operations and Incident Readiness",
     "impact": "MEDIUM",
@@ -441,7 +595,7 @@
   },
   {
     "ruleId": "ops-kill-switch-migrations",
-    "ruleNumber": "12.2",
+    "ruleNumber": "13.2",
     "ruleTitle": "Ship Kill Switches and Expand-Contract Migrations",
     "section": "Operations and Incident Readiness",
     "impact": "MEDIUM",
@@ -452,7 +606,7 @@
   },
   {
     "ruleId": "ops-kill-switch-migrations",
-    "ruleNumber": "12.2",
+    "ruleNumber": "13.2",
     "ruleTitle": "Ship Kill Switches and Expand-Contract Migrations",
     "section": "Operations and Incident Readiness",
     "impact": "MEDIUM",
@@ -463,7 +617,7 @@
   },
   {
     "ruleId": "compliance-asvs-tsc-technical",
-    "ruleNumber": "13.1",
+    "ruleNumber": "14.1",
     "ruleTitle": "Map Controls to ASVS and TSC Without Legal Claims",
     "section": "Compliance Mapping",
     "impact": "LOW-MEDIUM",
@@ -474,7 +628,7 @@
   },
   {
     "ruleId": "compliance-asvs-tsc-technical",
-    "ruleNumber": "13.1",
+    "ruleNumber": "14.1",
     "ruleTitle": "Map Controls to ASVS and TSC Without Legal Claims",
     "section": "Compliance Mapping",
     "impact": "LOW-MEDIUM",

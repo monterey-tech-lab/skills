@@ -27,7 +27,7 @@ app.post('/admin/impersonate/:userId', requireAdmin, async (req, res) => {
 ```typescript
 // STRIDE for impersonation (summary kept with the change):
 // S: forged admin session → requireAdmin + step-up MFA
-// T: swap userId → authorize target in same org; bind action to request id
+// T: swap userId → authorize target in the same tenant; bind action to request id
 // R: deniable support access → immutable audit (actor, target, reason, ticket)
 // I: PII over support channel → minimize fields returned
 // D: mass impersonation → rate limit + kill switch

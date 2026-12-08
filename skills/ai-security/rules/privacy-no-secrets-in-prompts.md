@@ -31,4 +31,4 @@ Do not paste live secrets or real PII.
 
 If exposure already happened, treat it as an incident: rotate, review provider/audit logs, follow org PII process.
 
-Reference: [OWASP LLM Top 10](https://genai.owasp.org/llm-top-10/), [Secure Coding with AI Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secure_Coding_with_AI_Cheat_Sheet.html)
+Reference: [OWASP GenAI LLM Top 10 2026](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/), [Secure Coding with AI Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secure_Coding_with_AI_Cheat_Sheet.html)

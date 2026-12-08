@@ -19,12 +19,12 @@
     },
     {
       "title": "Secure SaaS",
-      "description": "Skills for secure-by-default multi-tenant SaaS architecture, auth, and operations.",
+      "description": "Skills for secure-by-default multi-tenant SaaS architecture, auth, TLS/PQC migration, and operations.",
       "skills": ["security"]
     },
     {
       "title": "AI Agents",
-      "description": "Skills for safe use of AI coding assistants, MCP tools, agents, and LLM APIs.",
+      "description": "Skills for safe use of AI coding assistants, MCP tools, agents, LLM APIs, and untrusted cryptanalysis headlines.",
       "skills": ["ai-security", "mcp"]
     }
   ]

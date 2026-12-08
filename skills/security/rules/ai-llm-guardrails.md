@@ -9,7 +9,7 @@ tags: ai, llm, prompt-injection, owasp
 
 **Impact: MEDIUM-HIGH (reduces prompt injection and data exfiltration)**
 
-OWASP LLM Top 10 2025 puts Prompt Injection (LLM01) and Sensitive Information Disclosure (LLM02) first. Never concatenate untrusted user text into system instructions, never log raw prompts with PII, and never let the model invoke high-impact tools without authorization and allow-listed actions.
+OWASP LLM Top 10 2026 puts Prompt Injection (LLM01) and Sensitive Information Disclosure (LLM02) first. Never concatenate untrusted user text into system instructions, never log raw prompts with PII, and never let the model invoke high-impact tools without authorization and allow-listed actions.
 
 **Incorrect (user text becomes system policy):**
 
@@ -33,4 +33,4 @@ await toolRouter.invokeAllowListed(result.toolCall, req.actor);
 
 Issue short-lived signed URLs for file uploads/downloads instead of proxying blobs through the LLM or main API.
 
-Reference: [OWASP Top 10 for LLM Applications](https://genai.owasp.org/llm-top-10/)
+Reference: [OWASP GenAI LLM Top 10 2026](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/)

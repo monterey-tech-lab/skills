@@ -23,6 +23,10 @@ await db.query(`SELECT * FROM users WHERE id = '${llmValue}'`);
 
 ```typescript
 import DOMPurify from 'dompurify';
+import { z } from 'zod';
+
+const OutputSchema = z.object({ userId: z.string().uuid() });
+
 element.textContent = llmPlainText; // or DOMPurify.sanitize(llmHtml) if HTML is required
 const parsed = OutputSchema.parse(JSON.parse(llmJson));
 await db.query('SELECT * FROM users WHERE id = $1', [parsed.userId]);
@@ -30,4 +34,4 @@ await db.query('SELECT * FROM users WHERE id = $1', [parsed.userId]);
 
 Prefer structured JSON with a schema over free-form HTML when building product features.
 
-Reference: [OWASP LLM Top 10 Improper Output Handling](https://genai.owasp.org/llm-top-10/), [OWASP XSS Prevention](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html)
+Reference: [OWASP GenAI LLM Top 10 2026](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/), [OWASP XSS Prevention](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html)

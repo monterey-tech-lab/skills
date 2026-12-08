@@ -9,7 +9,7 @@ tags: output, audit, kill-switch
 
 **Impact: HIGH (enables incident response for agent mishaps)**
 
-When an agent or LLM feature misbehaves, you need append-oriented logs of prompts/tool calls (redacted) and an immediate way to revoke API keys and disable tools. Feature flags and key rotation are the product/feature kill switch. For agent harness spend caps and max-steps circuit breakers, follow `agent-deterministic-limits`.
+When an agent or LLM feature misbehaves, keep append-only logs of prompts/tool calls (redacted) and an immediate way to revoke API keys and disable tools. Feature flags and key rotation are the product/feature kill switch. Spend caps and max-steps circuit breakers stay in `agent-deterministic-limits`.
 
 **Incorrect (no logs, no off switch):**
 
@@ -34,4 +34,4 @@ async function killAiFeature() {
 
 Red-team prompt-injection cases in CI for product LLM features before launch; keep tests non-offensive (assert refusal/containment).
 
-Reference: [OWASP AI Agent Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html), [OWASP LLM Top 10](https://genai.owasp.org/llm-top-10/)
+Reference: [OWASP AI Agent Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html), [OWASP GenAI LLM Top 10 2026](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/)

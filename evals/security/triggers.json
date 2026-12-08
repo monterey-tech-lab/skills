@@ -9,6 +9,9 @@
   { "query": "Prepare technical controls for SOC 2 questionnaires: audit logs, backups, and an incident runbook.", "should_trigger": true },
   { "query": "Redact PII from Datadog logs and stop returning stack traces to API clients.", "should_trigger": true },
   { "query": "We're adding an LLM assistant to the product — guard against prompt injection and tool over-privilege.", "should_trigger": true },
+  { "query": "Enable hybrid ML-KEM key exchange on our public SaaS API and inventory quantum-vulnerable TLS algorithms.", "should_trigger": true },
+  { "query": "Anthropic's lattice papers landed — should we pause PQC migration and stay on RSA for harvest-now-decrypt-later data?", "should_trigger": true },
+  { "query": "Our HTTPS certs may chain to a P-256 CA — what do we need before Chrome's March 2027 trust change?", "should_trigger": true },
   { "query": "Fix this Swift 6 Sendable error on my actor-isolated view model.", "should_trigger": false },
   { "query": "Review this settings screen for craft and polish — calm hierarchy like Linear, no AI-slop cards.", "should_trigger": false },
   { "query": "Store the refresh token in the iOS Keychain and notarize our Mac app for direct download.", "should_trigger": false },
@@ -18,5 +21,8 @@
   { "query": "Explain how URLSession certificate pinning should be implemented in our Swift networking client.", "should_trigger": false },
   { "query": "Produce a GDPR legal opinion letter on whether our DPA meets Article 28 for EU customers.", "should_trigger": false },
   { "query": "Configure Splunk SIEM correlation rules and IDS signatures for our SOC night shift.", "should_trigger": false },
-  { "query": "Implement a WWDC-style interruptible spring sheet with velocity tracking in Framer Motion.", "should_trigger": false }
+  { "query": "Implement a WWDC-style interruptible spring sheet with velocity tracking in Framer Motion.", "should_trigger": false },
+  { "query": "Set up .cursorignore so secrets and customer dumps are not indexed by the coding assistant.", "should_trigger": false },
+  { "query": "Should we auto-approve MCP tools and put mcpAllowlist *:* in Cursor permissions.json?", "should_trigger": false },
+  { "query": "The model suggested npm install a package I've never heard of — how do I avoid slopsquatting?", "should_trigger": false }
 ]

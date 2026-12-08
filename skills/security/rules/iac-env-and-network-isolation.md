@@ -9,7 +9,7 @@ tags: iac, vpc, environments, cloud
 
 **Impact: MEDIUM (stops staging from burning production)**
 
-Shared credentials between staging and production, and publicly reachable databases, turn lower environments into attack paths. Use separate cloud accounts/projects, private subnets for data stores, and IaC scanners (Checkov, KICS, CIS benchmarks) on Terraform/Kubernetes/Dockerfiles.
+Shared credentials between staging and production, and publicly reachable databases, turn lower environments into attack paths. Use separate cloud accounts/projects and private subnets for data stores. Default IaC scanner: Checkov on Terraform/Kubernetes/Dockerfiles. Escape hatch: the CIS benchmark scanner already required by the project.
 
 **Incorrect (staging app on prod database):**
 

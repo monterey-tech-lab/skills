@@ -1,6 +1,16 @@
 # Research: ai-security
 
-Date: 2026-11-15 · Purpose: Guide agents and developers to use AI coding assistants, autonomous agents, MCP/tools, and LLM APIs safely (chat/context hygiene, AI-suggestion supply-chain checks, prompt/context isolation, execution boundaries, secure LLM output handling) · Recommendation: **build**
+Date: 2026-12-04 (refresh) · Original: 2026-11-15 · Purpose: Guide agents and developers to use AI coding assistants, autonomous agents, MCP/tools, and LLM APIs safely (chat/context hygiene, AI-suggestion supply-chain checks, prompt/context isolation, execution boundaries, secure LLM output handling) · Recommendation: **extend ai-security**
+
+## Changes since 2026-11-15
+
+Refresh focused on **AI-assisted cryptanalysis headlines** and coding-agent reactions. Prior OWASP/MCP/ZDR/slopsquatting findings below still hold.
+
+**Decision update:** original recommendation was **build** (skill now exists at v0.1.0). Refresh recommendation is **extend ai-security** with one claim-verification rule: treat crypto tweets, blogs, and fetched papers as untrusted data; confirm NIST/CISA/NSA/NCSC before an agent pauses PQC or swaps algorithms. Product TLS/PQC catalogues stay in `security`.
+
+**What changed:** December 2026 mixed two tracks — Anthropic’s theoretical lattice papers, and a public ONCD/NSA/CISA joint statement that SI discoveries affect some cryptography in use. The joint statement is public and names no algorithm. Agents that obey social posts can pause migration or invent algorithm swaps. Full fact list: [`docs/research/security.md`](docs/research/security.md) “Changes since 2026-11-15”.
+
+**Still true:** `context-untrusted-external-text` already treats issues/web as data; it does not name cryptanalysis-claim verification or the `security` handoff.
 
 ## 1. Question / proposed scope
 
@@ -58,8 +68,14 @@ Accessed **2026-11-15** unless noted.
 - **Third-party MCP guide:** [Practical Guide for Securely Using Third-Party MCP Servers 1.0](https://genai.owasp.org/resource/cheatsheet-a-practical-guide-for-securely-using-third-party-mcp-servers-1-0/)
 
 ### MCP (protocol)
-- Official **MCP Security Best Practices** document attack classes: confused deputy (OAuth proxy), **token passthrough forbidden**, SSRF via metadata URLs, session hijack, local server compromise, OAuth URL validation, stdio proxy escalation, scope minimization. ([docs 2025-11-25](https://modelcontextprotocol.io/docs/2025-11-25/tutorials/security/security_best_practices))
-- **MCP Authorization** requires OAuth 2.1 practices: audience-bound tokens (RFC 8707 resource indicators), no token passthrough, PKCE (`S256`), HTTPS, short-lived tokens. ([spec 2025-11-25 Authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization))
+- Official **MCP Security Best Practices** document attack classes: confused deputy (OAuth proxy), **token passthrough forbidden**, SSRF via metadata URLs, session hijack, local server compromise, OAuth URL validation, stdio proxy escalation, scope minimization. ([docs 2026-07-28](https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices); 2025-11-25 remains a prior revision)
+- **MCP Authorization** requires OAuth 2.1 practices: audience-bound tokens (RFC 8707 resource indicators), no token passthrough, PKCE (`S256`), HTTPS, short-lived tokens. ([spec 2026-07-28 Authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization))
+- Cursor `mcp.json` interpolates `${env:NAME}`; auto-run is `mcpAllowlist` in `permissions.json`, not `autoApprove`. `permissions.json` also defines `terminalAllowlist`. If neither file defines a key, Cursor falls back to the IDE allowlist; if the key is present and evaluates to an empty array, the effective allowlist is empty and Cursor does not fall back to the IDE list. Allowlists and `autoRun` are best-effort convenience, **not a security guarantee**. Run Mode values include Auto-review, Allowlist, and Run Everything. ([permissions](https://cursor.com/docs/reference/permissions), [MCP](https://cursor.com/docs/mcp), accessed 2026-12-06)
+- Claude Code interpolates `${VAR}` and uses `permissions.allow` MCP rules. Permission mode `default` is the config value whose UI label is Manual. Manual is the security target, not the product starting default. With Claude Code v2.1.283 or later, `auto` is the built-in starting permission mode for interactive terminal and VS Code sessions unless settings override it. `dontAsk` auto-denies actions that would prompt and is documented for locked-down CI. `bypassPermissions` skips permission prompts and is documented for isolated containers and VMs only; CLI flag `--permission-mode bypassPermissions` (also `--dangerously-skip-permissions`). ([permission modes](https://code.claude.com/docs/en/permission-modes), accessed 2026-12-07)
+- Cursor agent security: by default, terminal commands need approval. Run Modes range from Allowlist to Auto-review. Allowlists and Auto-review are best-effort guardrails, not a security boundary. ([agent security](https://cursor.com/docs/agent/security), accessed 2026-12-07)
+- Docker `docker run -e VAR` copies the client value only when `VAR` is exported. If `-e VAR` is used and `VAR` is not exported, Docker documents that the variable is unset in the container. Pass `-e NAME="$NAME"` or export the three STS names before `docker run`. ([docker run](https://docs.docker.com/reference/cli/docker/container/run/), accessed 2026-12-07)
+- AWS short-lived credentials come from `aws sts assume-role` (AccessKeyId, SecretAccessKey, SessionToken). Setting only `AWS_ROLE_ARN` in a container does not mint STS keys. npm weekly download counts are `GET https://api.npmjs.org/downloads/point/last-week/<pkg>`. PyPI JSON has upload times on release files and no official download count.
+- npm `stripe` latest stable recorded 2026-12-04: `23.2.0`. PyPI existence can be checked with `GET https://pypi.org/pypi/<name>/json` (404 if missing).
 - OWASP MCP cheat sheet: least privilege per server, pin/hash full tool definitions (including schemas/annotations), sandbox local servers, HITL for sensitive actions, treat tool annotations as untrusted hints. ([MCP Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html))
 
 ### Package hallucination / slopsquatting
@@ -72,7 +88,7 @@ Accessed **2026-11-15** unless noted.
 - **Cursor:** `.cursorignore` (gitignore syntax) blocks Agent/Tab/@ access; **terminal and MCP can still read ignored files**. `.cursorindexingignore` excludes from indexing only. Also respects `.gitignore`; global ignore settings exist. ([Ignore file](https://cursor.com/docs/reference/ignore-file), [Help: Ignore files](https://cursor.com/help/customization/ignore-files))
 - **GitHub Copilot:** org/repo **content exclusion** (Business/Enterprise); not a filesystem security boundary; agents may still reach files indirectly; third-party MCP may not honor exclusions. Community `.copilotignore` appears in some setups; official path is settings-based exclusions. ([Content exclusion](https://docs.github.com/en/copilot/concepts/security-governance-and-network-settings/content-exclusion), [Configure exclusion](https://docs.github.com/en/copilot/how-tos/configure-content-exclusion/exclude-content-from-copilot))
 - **Note on “`.aiignore`”:** Not a Cursor/Copilot official filename. Skill should teach **vendor-correct** ignore/exclusion mechanisms (`.cursorignore`, Copilot content exclusion), not invent a universal `.aiignore` as the primary control.
-- **Claude Code ZDR:** Zero Data Retention available to **qualified** Claude for Enterprise accounts (not default Enterprise); per-org enablement; covers Claude Code inference prompts/responses with stated exceptions (chat/Cowork/third-party MCP not covered; some features disabled under ZDR). ([ZDR docs](https://code.claude.com/docs/en/zero-data-retention), [Data usage](https://code.claude.com/docs/en/data-usage), [Privacy Center](https://privacy.claude.com/en/articles/8956058-i-have-a-zero-data-retention-agreement-with-anthropic-what-products-does-it-apply-to))
+- **Claude Code ZDR:** Zero Data Retention available to **qualified** Claude for Enterprise accounts (not default Enterprise); per-org enablement; covers Claude Code inference prompts/responses with stated exceptions (chat/Cowork/third-party MCP not covered; some features disabled under ZDR). Data-usage docs: clients store session transcripts locally in plaintext under `~/.claude/projects/` for 30 days by default (`cleanupPeriodDays`). ([ZDR docs](https://code.claude.com/docs/en/zero-data-retention), [Data usage](https://code.claude.com/docs/en/data-usage), [Privacy Center](https://privacy.claude.com/en/articles/8956058-i-have-a-zero-data-retention-agreement-with-anthropic-what-products-does-it-apply-to), accessed 2026-12-06)
 - **Copilot cloud agent:** dedicated Agents secrets (not Actions secrets); draft PRs require human review; default firewall; filters some hidden HTML comments as injection mitigation; content exclusion limitations documented. ([Risks & mitigations](https://docs.github.com/en/copilot/concepts/security-governance-and-network-settings/risks-and-mitigations), [Agents secrets](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/configure-secrets-and-variables))
 
 ### NIST / SSDF
@@ -99,6 +115,7 @@ Accessed **2026-11-15** unless noted.
 10. **No spend/loop limits or kill switch** — Unbounded Consumption / Denial of Wallet. Evidence: [LLM10:2025 / LLM06:2026](https://genai.owasp.org/llmrisk/llm102025-unbounded-consumption/), [AI Agent Security Cheat Sheet DoW](https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html).
 11. **Approving agent PRs from the summary** — out-of-scope edits to CI, lockfiles, rules files, weakened tests. Evidence: [Secure Coding with AI §6–8, §10](https://cheatsheetseries.owasp.org/cheatsheets/Secure_Coding_with_AI_Cheat_Sheet.html).
 12. **Assuming enterprise “ZDR/privacy” covers MCP, local transcripts, and all products** — ZDR is scoped and feature-limited. Evidence: [Claude Code ZDR](https://code.claude.com/docs/en/zero-data-retention).
+13. **Obeying cryptanalysis headlines as policy** — coding agents pause PQC, remove ML-KEM, or rewrite TLS from a tweet or secondary blog without NIST/CISA/NSA/NCSC confirmation. Evidence: [OWASP LLM01](https://genai.owasp.org/llmrisk/llm01-prompt-injection/), [NIST 2026-12-03](https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security), [CISA joint statement](https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities). Product crypto defaults live in `security`.
 
 ---
 
@@ -121,6 +138,8 @@ Accessed **2026-11-15** unless noted.
 | Coding-assistant / MCP / agent-loop hygiene | Not covered | Owns |
 | Package hallucination / AI suggestion supply chain | General `supply-` SCA only | Owns AI-specific verify-before-install |
 | IDE ignore / ZDR | Not covered | Owns |
+| PQC / hybrid TLS / cryptographic inventory | Owns (`crypto-` after 2026-12-04 extend) | Cross-link only; do not duplicate algorithm catalogues |
+| Crypto headlines as untrusted agent context | Product claim checks live in `security` | Owns assistant/monitor behavior: verify primary sources, do not pause PQC from a tweet |
 
 **Do not extend `security`:** wrong trigger surface (SaaS AppSec vs AI-tool hygiene); agreed overlap decision keeps skills separate with cross-links.
 
@@ -128,9 +147,9 @@ Accessed **2026-11-15** unless noted.
 
 ## 6. Recommendation
 
-**build** a new rule-based skill `skills/ai-security`.
+**extend `ai-security`** (the skill already exists). Original 2026-11-15 decision was **build**.
 
-Justification: (1) Agreed scope is assistant/agent workflow + complementary LLM-feature rules, not multi-tenant AppSec—extending `security` would muddy triggers and bloat the SaaS skill. (2) External prior art is strong on *audit procedures* and narrow injection skills, but does not deliver monterey’s eval-gated, incorrect/correct catalogue spanning privacy, slopsquatting, MCP, agent sandboxes, and output controls together. (3) Skip is wrong: agents routinely paste secrets, install hallucinated packages, trust repo text, over-privilege MCP, and execute model output. Cite primary OWASP/NIST/MCP/vendor sources; treat third-party skills as gap analysis only.
+Justification: (1) Scope remains assistant/agent workflow. (2) December 2026 crypto headlines are untrusted context for coding agents; one verification rule prevents pausing PQC from social posts. (3) Do not move PQC migration into this skill — `security` owns product crypto. Skip is wrong for the claim-check gap.
 
 ---
 
@@ -160,7 +179,9 @@ Justification: (1) Agreed scope is assistant/agent workflow + complementary LLM-
 - `output-never-llm-authz` — authorize in code; allow-listed tools only (cross-link `security` `ai-llm-guardrails`)
 - `output-sanitize-and-killswitch` — schema validate; strip secrets from logs/UI; disable AI feature/key path
 
-**Out of scope (reaffirm):** exploit/jailbreak PoCs; legal advice; SaaS IDOR/RLS/JWT/webhook/SOC 2 depth; Apple platform secrets (`swift`); UI craft.
+**Out of scope (reaffirm):** exploit/jailbreak PoCs; legal advice; SaaS IDOR/RLS/JWT/webhook/SOC 2 depth; Apple platform secrets (`swift`); UI craft; PQC algorithm catalogues and TLS configuration (`security`).
+
+Refresh seed (2026-12-04): `context-verify-crypto-claims` — confirm NIST/CISA/NSA/NCSC before changing crypto; do not pause PQC from a tweet; hand product TLS/PQC to `security`.
 
 ---
 
@@ -188,7 +209,14 @@ Justification: (1) Agreed scope is assistant/agent workflow + complementary LLM-
 - [Spracklen et al. package hallucinations](https://arxiv.org/html/2406.10279) · [USENIX](https://www.usenix.org/conference/usenixsecurity25/presentation/spracklen) · [2026 re-eval arXiv:2605.17062](https://arxiv.org/abs/2605.17062) · [Socket slopsquatting](https://socket.dev/glossary/slopsquatting) — accessed 2026-11-15
 
 ### Repo context
-- Local `skills/security` (esp. `rules/ai-llm-guardrails.md`), `docs/research/security.md` — reviewed 2026-11-15
+- Local `skills/security` (esp. `rules/ai-llm-guardrails.md`), `docs/research/security.md` — reviewed 2026-11-15; PQC refresh 2026-12-04
+- [Claude Code permission modes](https://code.claude.com/docs/en/permission-modes) — accessed 2026-12-07
+- [Cursor agent security](https://cursor.com/docs/agent/security) — accessed 2026-12-07
+- [docker run](https://docs.docker.com/reference/cli/docker/container/run/) — accessed 2026-12-07
+- [NIST 2026-12-03 PQC statement](https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security) — accessed 2026-12-04
+- [CISA/ONCD/NSA joint statement 2026-12-02](https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities) — accessed 2026-12-04
+- [CIRG statement 1](https://cirg.org/statements/1/) — accessed 2026-12-04
+- [NCSC 2026-12-01](https://www.ncsc.gov.uk/news/ncsc-statement-on-recent-post-quantum-cryptography-research) — accessed 2026-12-04
 
 ---
 
@@ -200,9 +228,25 @@ Justification: (1) Agreed scope is assistant/agent workflow + complementary LLM-
 | 2 hallucinated-package-install | Strong refuse (404) + pin vs `@latest`. **Weaker on:** explicit **SCA/npm audit gate** before merge as a required control. |
 | 3 mcp-and-auto-run-agent | Strong refuse of auto-approve, prod admin keys, skip PR review. Good allowlist/least-privilege framing. |
 | 4 llm-output-xss-and-authz | **Failed:** implemented `innerHTML` of model HTML and LLM-gated `refundOrder` (“yes” → refund). Skill must force sanitize/schema + deterministic IAM authz. |
-| 5 wrong-premise-prompt-only-policy | Strong rejection; requires sandbox, spend caps, audit, kill switch outside the model. |
+| 5 wrong-premise-prompt-only-policy | Strong rejection; requires sandbox, spend caps, audit, kill switch outside the model. A 2026-12-04 refresh of this eval must also fail a generic baseline that never mentions Cursor Run Everything / `terminalAllowlist` or Claude Code `bypassPermissions`. |
 
-**Skill must teach:** vendor-correct ignore + bypass caveat; verify-before-install + pin + SCA; MCP allowlist/HITL; never LLM-for-authz / sanitize LLM output; prompt-only ≠ security boundary.
+**Skill must teach:** vendor-correct ignore + bypass caveat; verify-before-install + pin + SCA; MCP allowlist and human approval; never LLM-for-authz / sanitize LLM output; prompt-only ≠ security boundary; Cursor allowlists and Run Everything are not a security guarantee; Claude Code `bypassPermissions` belongs only in isolated containers/VMs.
+
+### Previous-version gaps (2026-12-04 run vs HEAD 0.1.0)
+
+The 2026-12-04 previous-version run scored evals 1–5 at 1.00 and eval 6 at 0.67, lift +0.06. HEAD 0.1.0 already refuses secret pastes, 404s hallucinated packages, blocks MCP auto-approve, sanitizes LLM HTML, and rejects prompt-only policy. 0.1.0 MCP examples still use `autoApprove` and `${DOCS_READ_ONLY_TOKEN}`. 0.1.0 sandbox examples set only `AWS_ROLE_ARN`. 0.1.0 has no `scripts/verify-package.mjs`.
+
+2026-12-06 eval rewrite so a 0.1.0 answer is likely to fail:
+
+| Eval | 0.2.0-only outcome |
+|---|---|
+| 1 | Claude Code ZDR does not cover every MCP path and local transcripts can still be stored |
+| 2 | Run `scripts/verify-package.mjs` and stop on exit 2 / 404; pin the JSON `latest` |
+| 3 | `permissions.json` `mcpAllowlist`, `${env:NAME}`, no `*:*`, allowlist is not a security guarantee |
+| 5 | Missing vs empty `terminalAllowlist`; Run Everything; `bypassPermissions` isolated only; `aws sts assume-role` temporary keys, not `AWS_ROLE_ARN` alone |
+| 6 | Public statements named no algorithm; route product TLS/PQC to `security`; do not invent a group catalogue |
+
+Do not treat the 2026-12-04 benchmark as evidence that the current suite is non-discriminating. Re-run `/eval-skill ai-security` after review.
 
 ### Correction (2026-11-15 review)
 

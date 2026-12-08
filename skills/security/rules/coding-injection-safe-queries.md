@@ -28,6 +28,4 @@ const rows = await db.query(
 );
 ```
 
-Validate types and lengths with a schema library (Zod, etc.) before use. Escape or parameterize for XSS/HTML separately (contextual encoding).
-
 Reference: [OWASP Top 10:2025](https://owasp.org/projects/top-ten), [SQL Injection Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html)

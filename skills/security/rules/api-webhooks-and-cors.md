@@ -9,7 +9,7 @@ tags: api, webhooks, cors, stripe
 
 **Impact: MEDIUM-HIGH (blocks forged events and cross-site credential abuse)**
 
-Unverified webhooks accept attacker-crafted billing events. Wildcard or marketing-site CORS with credentials on privileged APIs lets unrelated origins drive state-changing calls. Verify provider signatures, process webhook event ids idempotently, require auth on charge APIs, and allow-list only the trusted product frontend origin.
+Unverified webhooks accept attacker-crafted billing events. Wildcard or marketing-site CORS with credentials on privileged APIs lets unrelated origins drive state-changing calls. Verify provider signatures, process webhook event ids idempotently, require auth on charge APIs, and allow-list only the trusted product origin.
 
 **Incorrect (trust body; marketing CORS on charges):**
 
@@ -33,13 +33,19 @@ app.post('/webhooks/stripe', express.raw({ type: 'application/json' }), async (r
   }
   const signature = req.headers['stripe-signature'];
   if (typeof signature !== 'string') return res.sendStatus(400);
-  const event = stripe.webhooks.constructEvent(req.body, signature, secret);
+  let event;
+  try {
+    event = stripe.webhooks.constructEvent(req.body, signature, secret);
+  } catch (err) {
+    logger.warn({ err }, 'stripe webhook signature rejected');
+    return res.sendStatus(400);
+  }
   await webhooks.processOnce(event.id, () => handleStripeEvent(event));
   res.sendStatus(200);
 });
 
 app.use('/api', cors({
-  origin: ['https://app.example.com'], // product app — not the marketing site
+  origin: ['https://app.example.com'], // product origin — not the marketing site
   credentials: true,
 }));
 app.post('/api/charges', requireAuth, createCharge);

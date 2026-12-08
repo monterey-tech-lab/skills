@@ -9,7 +9,7 @@ tags: supply-chain, sca, dependabot, slsa
 
 **Impact: MEDIUM (reduces supply-chain compromise)**
 
-OWASP Top 10:2025 A03 elevates Software Supply Chain Failures. Commit lockfiles, enable Dependabot/Renovate (or equivalent) for security updates, and run SCA (npm audit, Snyk, Trivy, Grype) in CI. Prefer pinned versions and a path toward build provenance (SLSA).
+OWASP Top 10:2025 A03 elevates Software Supply Chain Failures. Commit lockfiles. Default updater: Dependabot. Default SCA: `npm audit` in CI. Escape hatch: Renovate or Snyk only when that tool is already the project gate. Pin exact versions in the lockfile. Generate a SLSA provenance attestation in CI for the release artifact.
 
 **Incorrect (floating ranges, no scanner):**
 
@@ -33,6 +33,7 @@ updates:
     directory: /
     schedule: { interval: weekly }
     open-pull-requests-limit: 10
+# CI release job: generate a SLSA provenance attestation for the published artifact
 ```
 
 Block merges on critical CVE gates for production dependencies when a fixed version exists.

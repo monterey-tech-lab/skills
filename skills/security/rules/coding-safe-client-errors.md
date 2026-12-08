@@ -29,6 +29,4 @@ app.use((err, req, res, _next) => {
 });
 ```
 
-Map intentional domain errors to stable 4xx codes with non-sensitive messages.
-
 Reference: [OWASP Top 10 A10 Mishandling of Exceptional Conditions](https://owasp.org/projects/top-ten)

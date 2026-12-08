@@ -55,15 +55,15 @@ Product craft and taste for shipping interfaces: necessity and focus, calm hiera
 
 ### security
 
-Applies secure-by-default architecture and implementation guardrails for multi-tenant B2B SaaS—threat modeling, authn/authz, tenant isolation, secrets, APIs, supply chain, and SOC 2 technical controls.
+Applies secure-by-default architecture and implementation guardrails for multi-tenant B2B SaaS—threat modeling, authn/authz, tenant isolation, secrets, hybrid TLS/PQC, rate limits, idempotency, webhooks, SCA, and SOC 2 technical controls.
 
-Use when designing or reviewing SaaS security, fixing IDOR or cross-tenant leaks, hardening auth/sessions/JWT, managing secrets and PII in logs, securing webhooks and CORS, preparing enterprise security questionnaires, or adding LLM features with prompt-injection guardrails—not for AI coding-assistant/MCP/agent hygiene (use `ai-security`), Apple Keychain/notarization (use `swift`), or UI craft (use `craft-and-taste`).
+Use when designing or reviewing SaaS security, fixing IDOR or cross-tenant leaks, hardening auth/sessions/JWT, configuring hybrid TLS or ML-KEM, inventorying post-quantum migration and Chrome P-256 CA-chain certificates, managing secrets and PII in logs, rate limits and idempotency keys, securing webhooks and CORS, scanning dependencies, preparing enterprise security questionnaires, adding LLM prompt-injection guardrails, or checking cryptanalysis headlines against NIST/CISA/NSA/NCSC—not for GDPR/HIPAA legal opinions, Semgrep rule packs, or SIEM correlation rules; not for AI coding-assistant ignore files, MCP auto-run, or slopsquatting package checks (use `ai-security`), Apple URLSession TLS pinning, Keychain, or notarization (use `swift`), or UI craft (use `craft-and-taste`).
 
 ### ai-security
 
-Hardens use of AI coding assistants, agents, MCP tools, and LLM APIs—prompt/context secret hygiene, package hallucination checks, injection-aware context, execution sandboxes and HITL, and safe LLM outputs.
+Hardens AI coding assistants, agents, MCP tools, and LLM APIs: secret hygiene, slopsquatting checks, ZDR/retention scope, injection-aware context, Cursor mcpAllowlist, sandboxes, human approval, safe LLM outputs, and cryptanalysis-headline checks before crypto changes.
 
-Use when configuring Cursor or Copilot ignore files, reviewing agent auto-run or MCP servers, verifying AI-suggested packages, preventing prompt injection in the coding loop, securing chatbot/LLM product outputs, or setting spend caps and kill switches—not for multi-tenant SaaS AppSec (use `security`), Apple Keychain/notarization (use `swift`), or UI craft (use `craft-and-taste`).
+Use when configuring .cursorignore or Copilot content exclusion, reviewing agent auto-run or MCP servers, verifying AI-suggested packages against slopsquatting, preventing prompt injection from GitHub issues, securing chatbot/LLM product outputs, checking Claude Code ZDR coverage, setting spend caps and kill switches, reviewing Cursor Run Everything or Claude Code bypassPermissions, or treating a PQC-break headline as untrusted data—not for multi-tenant SaaS AppSec or hybrid TLS (use `security`), Apple Keychain/notarization (use `swift`), or UI craft (use `craft-and-taste`).
 
 ### mcp
 

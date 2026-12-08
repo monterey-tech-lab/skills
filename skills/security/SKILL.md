@@ -1,39 +1,39 @@
 ---
 name: security
-description: Applies secure-by-default architecture and implementation guardrails for multi-tenant B2B SaaS—threat modeling, authn/authz, tenant isolation, secrets, APIs, supply chain, and SOC 2 technical controls. Use when designing or reviewing SaaS security, fixing IDOR or cross-tenant leaks, hardening auth/sessions/JWT, managing secrets and PII in logs, securing webhooks and CORS, preparing enterprise security questionnaires, or adding LLM features with prompt-injection guardrails—not for AI coding-assistant/MCP/agent hygiene (use ai-security), Apple Keychain/notarization (use swift), or UI craft (use craft-and-taste).
+description: Applies secure-by-default architecture and implementation guardrails for multi-tenant B2B SaaS—threat modeling, authn/authz, tenant isolation, secrets, hybrid TLS/PQC, rate limits, idempotency, webhooks, SCA, and SOC 2 technical controls. Use when designing or reviewing SaaS security, fixing IDOR or cross-tenant leaks, hardening auth/sessions/JWT, configuring hybrid TLS or ML-KEM, inventorying post-quantum migration and Chrome P-256 CA-chain certificates, managing secrets and PII in logs, rate limits and idempotency keys, securing webhooks and CORS, scanning dependencies, preparing enterprise security questionnaires, adding LLM prompt-injection guardrails, or checking cryptanalysis headlines against NIST/CISA/NSA/NCSC—not for GDPR/HIPAA legal opinions, Semgrep rule packs, or SIEM correlation rules; not for AI coding-assistant ignore files, MCP auto-run, or slopsquatting package checks (use ai-security), Apple URLSession TLS pinning, Keychain, or notarization (use swift), or UI craft (use craft-and-taste).
 license: MIT
 metadata:
   author: monterey-tech-lab
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # SaaS Security
 
-Production guardrails for agents building or reviewing scalable multi-tenant B2B/SaaS products (MVP through enterprise technical readiness). Primary examples use TypeScript/Node, PostgreSQL, and cloud patterns (AWS/GCP). Complements `swift` for Apple-platform secrets and distribution—do not duplicate Keychain or notarization here. Defensive guidance only: no exploit PoCs. Compliance content maps technical controls; it is not legal advice.
+TypeScript/Node, PostgreSQL, and cloud examples for multi-tenant B2B/SaaS. Complements `swift` for Apple Keychain and notarization. Defensive only: no exploit PoCs. Compliance maps technical controls; it is not legal advice.
 
 ## Out of Scope
 
-Offensive security / exploit writing; novel cryptography; GDPR/HIPAA/PCI legal opinions; Apple Keychain/notarization (`swift`); pure SIEM/SOC tooling unrelated to the product codebase; UI craft (`craft-and-taste`); AI coding-assistant ignore files, MCP auto-run, and package-hallucination hygiene (`ai-security`).
+Offensive exploit writing; novel cryptography; GDPR/HIPAA/PCI or EO/OMB legal opinions; Apple URLSession TLS pinning, Keychain, or notarization (`swift`); SIEM/SOC tooling unrelated to the product; UI craft (`craft-and-taste`); AI coding-assistant ignore files, MCP auto-run, and slopsquatting checks (`ai-security`). CNSA 2.0 is an NSS escape hatch, not the SaaS default. Do not invent a named-algorithm break from public agency statements that name no algorithm.
 
-## Five Pillars
-
-Map every change to Confidentiality, Integrity, Availability, Authentication, and Non-Repudiation (STRIDE’s property side). Treat **Authorization** as first-class beside them—Broken Access Control is OWASP Top 10:2025 A01.
+Authorization is first-class (OWASP Top 10:2025 A01).
 
 ## Operating Loop
 
-Run on every security-relevant request. Stop when each step's criterion is met.
+Run the steps the request changes. Skip a step whose branch is untouched. Stop when each applicable step's criterion is met.
 
 ```text
 Security progress:
-- [ ] 1. Threats: name trust boundaries and top STRIDE abuses for the change
-- [ ] 2. Authn: identity verified; MFA for privileged roles; revocation path exists
-- [ ] 3. Authz + tenant: every object access authorized; tenant from trusted context; DB isolation
-- [ ] 4. Data path: validation, no injection, safe errors, no secrets/PII in logs or client payloads
-- [ ] 5. Abuse: rate limits, idempotency on side effects, verified webhooks, locked CORS
-- [ ] 6. Ops: audit event if high-risk; backups/IR considered; no new public attack surface
+- [ ] 1. Threats: name trust boundaries and top STRIDE abuses — done when each new boundary has a STRIDE list and one control per relevant threat
+- [ ] 2. Authn: identity verified; MFA for privileged roles; revocation path exists — done when privileged login requires MFA and fired-user sessions can be revoked immediately
+- [ ] 3. Authz + tenant: every object access authorized; tenant from trusted context; DB isolation — done when an automated cross-tenant denial test exists for the resource
+- [ ] 4. Data path: validation, no injection, safe errors, no secrets/PII in logs or client payloads — done when queries are parameterized, client errors omit stacks/SQL, and logs omit passwords/tokens/payment fields
+- [ ] 5. Crypto: inventory algorithms/chains; TLS 1.3 + hybrid `X25519MLKEM768` first; ML-KEM-768 unless CNSA/NSS; do not pause PQC from headlines — done when committed TLS config and inventory match those defaults. If a reachable host exists, `node <skill-dir>/scripts/check-tls-group.mjs --host=<api-host> --require-hybrid` must also exit 0. Skip the helper when the task does not change TLS, and when no host is reachable yet.
+- [ ] 6. Abuse: rate limits, idempotency claimed before side effects, verified webhooks, locked CORS — done when side-effect routes claim the idempotency key before the charge, a successful charge is not released for retry, webhooks return 400 on bad signatures, and CORS allow-lists only the product origin
+- [ ] 7. Ops: audit event if high-risk; backups/IR considered; no new public attack surface — done when high-risk actions have an append-only audit event and remaining backup/IR gaps are listed
+- [ ] 8. Verify: re-run the isolation test after a data-path or authz change, and the TLS group check after a TLS change when a host is reachable; fix and repeat until the checks that apply pass
 ```
 
-**Completion criterion:** every checkbox satisfied in the answer or shipped change, and no CRITICAL rule from sections 1–4 violated.
+**Completion criterion:** every checkbox satisfied in the answer or shipped change, and no CRITICAL rule violated.
 
 ## Rule Categories by Priority
 
@@ -46,18 +46,19 @@ Security progress:
 | 5 | Secure Coding | HIGH | `coding-` |
 | 6 | Secrets Management | HIGH | `secrets-` |
 | 7 | Data Protection and Privacy | HIGH | `data-` |
-| 8 | APIs and Abuse Resistance | MEDIUM-HIGH | `api-` |
-| 9 | AI Feature Guardrails | MEDIUM-HIGH | `ai-` |
-| 10 | Supply Chain | MEDIUM | `supply-` |
-| 11 | Infrastructure and Environments | MEDIUM | `iac-` |
-| 12 | Operations and Incident Readiness | MEDIUM | `ops-` |
-| 13 | Compliance Mapping | LOW-MEDIUM | `compliance-` |
+| 8 | Cryptography and Post-Quantum Migration | HIGH | `crypto-` |
+| 9 | APIs and Abuse Resistance | MEDIUM-HIGH | `api-` |
+| 10 | AI Feature Guardrails | MEDIUM-HIGH | `ai-` |
+| 11 | Supply Chain | MEDIUM | `supply-` |
+| 12 | Infrastructure and Environments | MEDIUM | `iac-` |
+| 13 | Operations and Incident Readiness | MEDIUM | `ops-` |
+| 14 | Compliance Mapping | LOW-MEDIUM | `compliance-` |
 
 ## Quick Reference
 
 <!-- quick-reference:start (generated by `npm run build`, do not edit) -->
 
-22 rules in 13 sections. Read `rules/<rule-id>.md` for the full rule with incorrect and correct examples.
+29 rules in 14 sections. Read `rules/<rule-id>.md` for the full rule with incorrect and correct examples.
 
 ### 1. Design and Threat Modeling (CRITICAL)
 
@@ -94,29 +95,39 @@ Security progress:
 
 - `data-encrypt-and-redact-pii` - Encrypt Data and Redact PII from Logs
 
-### 8. APIs and Abuse Resistance (MEDIUM-HIGH)
+### 8. Cryptography and Post-Quantum Migration (HIGH)
+
+- `crypto-do-not-pause-pqc` - Do Not Pause PQC After Theoretical Cryptanalysis
+- `crypto-cert-chain-and-roots` - Inventory Certificate Chains and Firmware Roots
+- `crypto-inventory-before-migration` - Inventory Cryptography Before Migration
+- `crypto-agility-config` - Keep Algorithms in Config for Crypto-Agility
+- `crypto-hybrid-tls13` - Prefer Hybrid TLS 1.3 Key Exchange
+- `crypto-nist-pqc-defaults` - Use NIST PQC Defaults
+- `crypto-verify-primary-sources` - Verify Cryptanalysis Claims Against Primary Sources
+
+### 9. APIs and Abuse Resistance (MEDIUM-HIGH)
 
 - `api-abuse-rate-idempotency` - Rate-Limit and Require Idempotency on Side Effects
 - `api-webhooks-and-cors` - Verify Webhooks and Lock CORS to the Product Origin
 
-### 9. AI Feature Guardrails (MEDIUM-HIGH)
+### 10. AI Feature Guardrails (MEDIUM-HIGH)
 
 - `ai-llm-guardrails` - Isolate Prompts and Constrain LLM Tools
 
-### 10. Supply Chain (MEDIUM)
+### 11. Supply Chain (MEDIUM)
 
 - `supply-sca-and-lockfiles` - Pin Dependencies and Scan for CVEs
 
-### 11. Infrastructure and Environments (MEDIUM)
+### 12. Infrastructure and Environments (MEDIUM)
 
 - `iac-env-and-network-isolation` - Separate Environments and Private Data Planes
 
-### 12. Operations and Incident Readiness (MEDIUM)
+### 13. Operations and Incident Readiness (MEDIUM)
 
 - `ops-audit-backup-ir` - Audit High-Risk Events, Test Backups, Keep an IR Runbook
 - `ops-kill-switch-migrations` - Ship Kill Switches and Expand-Contract Migrations
 
-### 13. Compliance Mapping (LOW-MEDIUM)
+### 14. Compliance Mapping (LOW-MEDIUM)
 
 - `compliance-asvs-tsc-technical` - Map Controls to ASVS and TSC Without Legal Claims
 
@@ -127,6 +138,8 @@ Security progress:
 1. Follow rules from the highest-priority categories first; cite violations by rule ID.
 2. Read `references/stride-checklist.md` when threat-modeling a new trust boundary.
 3. Read `references/asvs-tsc-technical-map.md` when answering enterprise questionnaires with technical evidence (not legal certification claims).
+4. For PQC, hybrid TLS, certificate chains, or cryptanalysis headlines, read the `crypto-` rules before changing production algorithms.
+5. After a TLS change, run `node <skill-dir>/scripts/check-tls-group.mjs --host=<api-host> --require-hybrid` from `scripts/check-tls-group.mjs` (OpenSSL 3.5+ on PATH). The helper verifies the certificate and hostname and fails closed. Pass `--cafile=<pem>` for a private CA. Node 22 `getEphemeralKeyInfo()` returning `{}` is not proof the hybrid group failed.
 
 ## Full Compiled Document
 

@@ -9,7 +9,7 @@ tags: secrets, vault, gitleaks, supply-chain
 
 **Impact: HIGH (prevents credential theft from the repo)**
 
-Committed `.env` files and keys in images are permanent leaks once the repo is cloned. Load secrets from a manager or CI injection, rotate anything that was committed, and block future leaks with gitleaks/trufflehog (or equivalent) in pre-commit and CI.
+Committed `.env` files and keys in images are permanent leaks once the repo is cloned. Load secrets from a manager or CI injection, rotate anything that was committed, and block merges with gitleaks/trufflehog (or equivalent) in both pre-commit and CI. Nightly-only scanning is not a merge gate.
 
 **Incorrect (committed production .env):**
 
@@ -22,13 +22,18 @@ STRIPE_SECRET_KEY=sk_live_...
 **Correct (secret manager + scanner):**
 
 ```yaml
-# CI: inject secrets; never commit them
-# - uses: google-github-actions/auth / aws-actions / Doppler / Vault
-# Pre-commit + CI:
-# - gitleaks detect --source . --verbose
-#
-# App reads process.env populated by the platform; rotate any key that ever touched git.
+# .pre-commit-config.yaml
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+# CI merge gate (same scanner, fail the PR):
+# gitleaks detect --source . --verbose --redact --exit-code 1
 ```
+
+App secrets come from a manager or CI injection. Rotate any key that ever touched git. Fail the commit and the PR when a secret is found.
 
 Add `.env` to `.gitignore` and ship `.env.example` with empty placeholders only.
 

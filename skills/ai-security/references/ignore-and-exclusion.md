@@ -18,7 +18,7 @@ Docs: [Content exclusion](https://docs.github.com/en/copilot/concepts/security-g
 
 ## Recommended patterns
 
-```
+```text
 /secrets/**
 **/.env
 **/.env.*
